@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#145b3c">
+  <meta name="description" content="Milk Management System for suppliers, customers, daily milk register, payments and stock.">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <title>Milk Management</title>
+  <style>
+    :root{color-scheme:light;--green:#145b3c;--green2:#0e442d;--bg:#f2f6f3;--line:#dce7df;--muted:#617168}
+    *{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;font-family:system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif;background:var(--bg);color:#1d3328}
+    .app{height:100%;height:100dvh;display:flex;flex-direction:column;overflow:hidden}
+    header{min-height:58px;background:var(--green);color:#fff;display:flex;align-items:center;gap:10px;padding:env(safe-area-inset-top) 12px 0;box-shadow:0 2px 8px #0002;z-index:2}
+    .brand{display:flex;align-items:center;gap:9px;flex:1;min-width:0}.brand img{width:34px;height:34px;border-radius:9px}.brand strong{font-size:16px;white-space:nowrap}.actions{display:flex;gap:6px}
+    button{font:inherit;border:0;cursor:pointer}.iconbtn{background:#ffffff1c;color:white;border-radius:10px;min-width:40px;height:40px;font-size:18px}
+    #frameWrap{flex:1;min-height:0;position:relative;background:white}iframe{width:100%;height:100%;border:0;background:white;display:block}
+    .offline{display:none;position:absolute;left:12px;right:12px;bottom:12px;padding:10px 13px;background:#fff4d6;color:#654b08;border:1px solid #f0d98d;border-radius:12px;font-size:13px;box-shadow:0 2px 10px #0001}
+    .setup{position:absolute;inset:0;display:none;align-items:center;justify-content:center;padding:22px;background:var(--bg)}.setupcard{width:min(440px,100%);background:#fff;border:1px solid var(--line);border-radius:18px;padding:22px;box-shadow:0 8px 30px #143b2814}.setup h1{font-size:22px;margin:0 0 8px}.setup p{color:var(--muted);line-height:1.5;font-size:14px}.setup label{font-weight:650;font-size:13px}.setup input{width:100%;padding:13px;border:1px solid #cad8ce;border-radius:10px;margin:8px 0 14px;font:inherit}.primary{width:100%;padding:13px;border-radius:10px;background:var(--green);color:white;font-weight:700}.hint{font-size:12px!important;overflow-wrap:anywhere}
+    @media(min-width:900px){header{padding-left:20px;padding-right:20px}.brand strong{font-size:18px}}
+  </style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <div class="brand"><img src="icons/icon-192.png" alt=""><strong>Milk Management</strong></div>
+    <div class="actions">
+      <button class="iconbtn" id="refreshBtn" aria-label="Refresh app" title="Refresh">↻</button>
+      <button class="iconbtn" id="installBtn" aria-label="Install app" title="Install" hidden>⇩</button>
+      <button class="iconbtn" id="settingsBtn" aria-label="Settings" title="Settings">⚙</button>
+    </div>
+  </header>
+  <main id="frameWrap">
+    <iframe id="appFrame" title="Milk Management System" allow="clipboard-read; clipboard-write" referrerpolicy="strict-origin-when-cross-origin"></iframe>
+    <div class="offline" id="offlineNotice">You are offline. The app shell is available, but live records and saving require an internet connection.</div>
+    <section class="setup" id="setupPanel">
+      <div class="setupcard">
+        <h1>Connect your milk system</h1>
+        <p>Paste the deployed Google Apps Script Web App URL. Use the URL ending in <b>/exec</b>, not the editor URL.</p>
+        <label for="appUrl">Apps Script Web App URL</label>
+        <input id="appUrl" type="url" inputmode="url" placeholder="https://script.google.com/macros/s/.../exec" autocomplete="url">
+        <button class="primary" id="saveUrl">Connect app</button>
+        <p class="hint">The URL is saved only in this device's browser storage.</p>
+      </div>
+    </section>
+  </main>
+</div>
+<script src="app-config.js"></script>
+<script>
+(() => {
+  const frame=document.getElementById('appFrame'), panel=document.getElementById('setupPanel');
+  const input=document.getElementById('appUrl'), offline=document.getElementById('offlineNotice');
+  const validUrl=value=>{try{const u=new URL(value);return u.protocol==='https:'&&u.hostname==='script.google.com'&&u.pathname.includes('/macros/s/')&&u.pathname.endsWith('/exec')}catch(e){return false}};
+  const saved=()=>localStorage.getItem('milkAppsScriptUrl')||window.MILK_APP_URL||'';
+  function connect(url){if(!validUrl(url)){alert('Please enter a valid Google Apps Script Web App URL ending in /exec.');return}localStorage.setItem('milkAppsScriptUrl',url);panel.style.display='none';frame.src=url}
+  function showSetup(){input.value=saved();panel.style.display='flex'}
+  const current=saved();if(validUrl(current)){frame.src=current}else{showSetup()}
+  document.getElementById('saveUrl').addEventListener('click',()=>connect(input.value.trim()));
+  document.getElementById('settingsBtn').addEventListener('click',showSetup);
+  document.getElementById('refreshBtn').addEventListener('click',()=>{if(frame.src)frame.contentWindow.location.reload();else showSetup()});
+  window.addEventListener('online',()=>offline.style.display='none');
+  window.addEventListener('offline',()=>offline.style.display='block');
+  if(!navigator.onLine)offline.style.display='block';
+  let installPrompt=null;const installBtn=document.getElementById('installBtn');
+  window.addEventListener('beforeinstallprompt',event=>{event.preventDefault();installPrompt=event;installBtn.hidden=false});
+  installBtn.addEventListener('click',async()=>{if(!installPrompt)return;installPrompt.prompt();await installPrompt.userChoice;installPrompt=null;installBtn.hidden=true});
+  window.addEventListener('appinstalled',()=>{installBtn.hidden=true});
+  if('serviceWorker' in navigator && location.protocol.startsWith('http'))navigator.serviceWorker.register('./sw.js').catch(console.error);
+})();
+</script>
+</body>
+</html>
