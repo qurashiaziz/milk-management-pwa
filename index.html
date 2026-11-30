@@ -13,26 +13,24 @@
     :root{color-scheme:light;--green:#145b3c;--green2:#0e442d;--bg:#f2f6f3;--line:#dce7df;--muted:#617168}
     *{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;font-family:system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif;background:var(--bg);color:#1d3328}
     .app{height:100%;height:100dvh;display:flex;flex-direction:column;overflow:hidden}
-    header{min-height:58px;background:var(--green);color:#fff;display:flex;align-items:center;gap:10px;padding:env(safe-area-inset-top) 12px 0;box-shadow:0 2px 8px #0002;z-index:2}
-    .brand{display:flex;align-items:center;gap:9px;flex:1;min-width:0}.brand img{width:34px;height:34px;border-radius:9px}.brand strong{font-size:16px;white-space:nowrap}.actions{display:flex;gap:6px}
-    button{font:inherit;border:0;cursor:pointer}.iconbtn{background:#ffffff1c;color:white;border-radius:10px;min-width:40px;height:40px;font-size:18px}
-    #frameWrap{flex:1;min-height:0;position:relative;background:white}iframe{width:100%;height:100%;border:0;background:white;display:block}
+    button{font:inherit;border:0;cursor:pointer}
+    #frameWrap{flex:1;min-height:0;position:relative;background:white}
+    iframe{width:100%;height:100%;border:0;background:white;display:block}
+    .actions{position:absolute;right:12px;top:12px;display:flex;gap:6px;z-index:3;opacity:.22;transition:opacity .2s}
+    .actions:hover,.actions:focus-within{opacity:1}
+    .iconbtn{background:#145b3c;color:white;border-radius:10px;min-width:38px;height:38px;font-size:17px;box-shadow:0 2px 8px #0002}
     .offline{display:none;position:absolute;left:12px;right:12px;bottom:12px;padding:10px 13px;background:#fff4d6;color:#654b08;border:1px solid #f0d98d;border-radius:12px;font-size:13px;box-shadow:0 2px 10px #0001}
     .setup{position:absolute;inset:0;display:none;align-items:center;justify-content:center;padding:22px;background:var(--bg)}.setupcard{width:min(440px,100%);background:#fff;border:1px solid var(--line);border-radius:18px;padding:22px;box-shadow:0 8px 30px #143b2814}.setup h1{font-size:22px;margin:0 0 8px}.setup p{color:var(--muted);line-height:1.5;font-size:14px}.setup label{font-weight:650;font-size:13px}.setup input{width:100%;padding:13px;border:1px solid #cad8ce;border-radius:10px;margin:8px 0 14px;font:inherit}.primary{width:100%;padding:13px;border-radius:10px;background:var(--green);color:white;font-weight:700}.hint{font-size:12px!important;overflow-wrap:anywhere}
-    @media(min-width:900px){header{padding-left:20px;padding-right:20px}.brand strong{font-size:18px}}
   </style>
 </head>
 <body>
 <div class="app">
-  <header>
-    <div class="brand"><img src="icons/icon-192.png" alt=""><strong>Milk Management</strong></div>
-    <div class="actions">
+  <main id="frameWrap">
+    <div class="actions" aria-label="App controls">
       <button class="iconbtn" id="refreshBtn" aria-label="Refresh app" title="Refresh">↻</button>
       <button class="iconbtn" id="installBtn" aria-label="Install app" title="Install" hidden>⇩</button>
       <button class="iconbtn" id="settingsBtn" aria-label="Settings" title="Settings">⚙</button>
     </div>
-  </header>
-  <main id="frameWrap">
     <iframe id="appFrame" title="Milk Management System" allow="clipboard-read; clipboard-write" referrerpolicy="strict-origin-when-cross-origin"></iframe>
     <div class="offline" id="offlineNotice">You are offline. The app shell is available, but live records and saving require an internet connection.</div>
     <section class="setup" id="setupPanel">
