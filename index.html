@@ -326,7 +326,41 @@ async function recoverFailedDelete(){
     updateSyncStatus();
   }
 }
-async function performDelete(fn,id){applyLocal(fn,{id});await persistDB();await enqueue(fn,{id});renderAll();toast(navigator.onLine?'Deleted locally · Syncing…':'Deleted offline · Will sync later');if(navigator.onLine)syncNow();}
+function validateDeleteAgainstData(fn,id,data){
+  const parties=data.parties||[], register=data.register||[], payments=data.payments||[], adjustments=data.adjustments||[];
+  if(fn==='removeParty'){
+    const party=parties.find(x=>String(x.PartyID)===String(id));
+    if(!party)throw new Error('Party not found in the latest server data. Refresh your records.');
+    const hasRegister=register.some(x=>String(x.PartyID)===String(id));
+    const hasPayments=payments.some(x=>String(x.PartyID)===String(id));
+    if(hasRegister||hasPayments)throw new Error('This party has register or payment history. Mark the party inactive instead of deleting it.');
+  }
+  if(fn==='removeEntry'){
+    const target=register.find(x=>String(x.EntryID)===String(id));
+    if(!target)throw new Error('Register entry not found in the latest server data. Refresh your records.');
+    const remaining=register.filter(x=>String(x.EntryID)!==String(id));
+    const type=target.MilkType;let purchased=0,sold=0,adjustmentTotal=0;
+    remaining.forEach(x=>{if(x.MilkType===type){if(x.Direction==='Purchase')purchased+=Number(x.Quantity)||0;if(x.Direction==='Sale')sold+=Number(x.Quantity)||0;}});
+    adjustments.forEach(x=>{if(x.MilkType===type)adjustmentTotal+=Number(x.Quantity)||0;});
+    const projected=purchased-sold+adjustmentTotal;
+    if(projected < -0.00001)throw new Error('Cannot delete this entry because it would make '+type+' stock negative. The entry has not been changed.');
+  }
+}
+async function performDelete(fn,id){
+  if(!navigator.onLine){toast('Deletion is disabled offline. Connect to the internet and sync before deleting.');return;}
+  try{
+    // Do not run a deletion ahead of unsynced writes; that could validate against stale server data.
+    let q=await getQueue();
+    if(q.length){await syncNow();q=await getQueue();if(q.length){toast('Deletion blocked: sync all pending records first. No record was deleted.');return;}}
+    // Validate against the latest Google Sheets snapshot before touching the local UI or queue.
+    const fresh=await apiRequest('getInitialData');
+    validateDeleteAgainstData(fn,id,fresh);
+    // Execute the server deletion immediately. Rejected operations never enter the offline queue.
+    const result=await apiRequest(fn,id);
+    DB=result&&result.parties?result:fresh;
+    await persistDB();renderAll();updateSyncStatus();toast('Record deleted successfully.');
+  }catch(err){toast(err.message+' No record was deleted.');}
+}
 window.addEventListener('online',()=>{updateSyncStatus();syncNow();});window.addEventListener('offline',()=>updateSyncStatus());document.addEventListener('visibilitychange',()=>{if(!document.hidden&&navigator.onLine)syncNow();});setInterval(()=>{if(navigator.onLine&&!syncBusy){syncNow().catch(()=>{});}},45000);
 
 
@@ -363,7 +397,7 @@ function openParty(id){
  $('modal').classList.add('show');
 }
 function submitParty(ev,id){ev.preventDefault();const o=Object.fromEntries(new FormData(ev.target));o.PartyID=id||'';o.Active=o.Active==='true';call('saveParty',o,()=>{closeModal();toast('Party saved');renderAll()})}
-function deleteParty(id){if(confirm('Delete this party?'))performDelete('removeParty',id)}
+function deleteParty(id){if(!navigator.onLine){toast('Deletion is disabled offline. Connect and sync first.');return;}if(confirm('Delete this party?'))performDelete('removeParty',id)}
 function openEntry(id){
  const e=DB.register.find(x=>x.EntryID===id)||{Date:today(),Direction:'Purchase',Shift:'Morning',MilkType:'Cow',Quantity:'',Rate:'',Notes:''};
  $('modalTitle').textContent=id?'Edit Register Entry':'Add Daily Milk Entry';
@@ -383,7 +417,7 @@ function refreshPartyOptions(){const dir=$('entryDirection').value,old=$('entryP
 function setEntryRate(){const p=DB.parties.find(x=>x.PartyID===$('entryParty').value);if(p){const r=$('entryMilk').value==='Cow'?p.CowRate:p.BuffaloRate;$('entryRate').placeholder='Default: '+r;$('entryRate').value=r||0}}
 function submitEntry(ev,id){ev.preventDefault();const o=Object.fromEntries(new FormData(ev.target));o.EntryID=id||'';call('saveEntry',o,()=>{closeModal();toast('Register entry saved');renderAll()})}
 function renderRegister(){if(!$('registerTable'))return;const d=$('regDate').value,dir=$('regDirection').value,shift=$('regShift').value;const list=DB.register.filter(x=>(!d||x.Date===d)&&(dir==='All'||x.Direction===dir)&&(shift==='All'||(x.Shift||'Morning')===shift)).slice().reverse();$('registerTable').innerHTML=table(['Date','Party','Type','Shift','Milk','Litres','Rate','Amount','Action'],list.map(x=>'<tr><td>'+esc(x.Date)+'</td><td>'+esc(x.PartyName)+'</td><td>'+esc(x.Direction)+'</td><td>'+esc(x.Shift||'Morning')+'</td><td>'+esc(x.MilkType)+'</td><td>'+x.Quantity+'</td><td>'+money(x.Rate)+'</td><td>'+money(x.Amount)+'</td><td><button class="danger" onclick="deleteEntry(\''+x.EntryID+'\')">Delete</button></td></tr>'))}
-function deleteEntry(id){if(confirm('Delete this register entry?'))performDelete('removeEntry',id)}
+function deleteEntry(id){if(!navigator.onLine){toast('Deletion is disabled offline. Connect and sync first.');return;}if(confirm('Delete this register entry?'))performDelete('removeEntry',id)}
 function openPayment(){
  const ps=DB.parties.filter(p=>String(p.Active)!=='false');
  $('modalTitle').textContent='Add Payment / Receipt';
