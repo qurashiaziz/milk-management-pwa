@@ -151,13 +151,24 @@
 </section>
 
 <section id="reports" class="page">
-  <h2>Reports</h2>
+  <h2>Reports & Analytics</h2>
   <div class="panel">
     <div class="formgrid">
+      <div class="field"><label>Report type</label><select id="reportType">
+        <option value="daily">Daily Milk Report</option><option value="monthly">Monthly Summary</option>
+        <option value="purchase">Purchase Report</option><option value="sales">Sales Report</option>
+        <option value="ledger">Party Ledger</option><option value="payments">Payment & Receipt Report</option>
+        <option value="balances">Outstanding Balances</option><option value="stock">Stock Report</option>
+        <option value="shift">Morning & Evening Report</option><option value="milk">Cow & Buffalo Analysis</option>
+        <option value="wastage">Wastage & Adjustments Report</option>
+      </select></div>
+      <div class="field"><label>Party (optional)</label><select id="reportParty"><option value="All">All parties</option></select></div>
       <div class="field"><label>From date</label><input id="fromDate" type="date"></div>
       <div class="field"><label>To date</label><input id="toDate" type="date"></div>
+      <div class="field"><label>Milk type</label><select id="reportMilk"><option value="All">All milk</option><option>Cow</option><option>Buffalo</option></select></div>
+      <div class="field"><label>Shift</label><select id="reportShift"><option value="All">All shifts</option><option>Morning</option><option>Evening</option></select></div>
     </div>
-    <button class="primary" onclick="loadReport()">Generate Report</button>
+    <div class="toolbar"><button class="primary" onclick="loadReport()">Generate Report</button><div class="actions"><button class="secondary" onclick="exportReportCSV()">Export CSV / Excel</button><button class="secondary" onclick="printReport()">Print Report</button></div></div>
     <div id="reportResult" style="margin-top:15px"></div>
   </div>
 </section>
@@ -281,7 +292,7 @@ window.addEventListener('online',()=>{updateSyncStatus();syncNow();});window.add
 function toast(s){$('toast').textContent=s;$('toast').style.display='block';setTimeout(()=>$('toast').style.display='none',3000)}
 function init(){ $('today').textContent=new Date().toLocaleDateString();$('regDate').value=today();$('fromDate').value=today().slice(0,8)+'01';$('toDate').value=today();document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>showPage(b.dataset.page,b));call('getInitialData',null,renderAll)}
 function showPage(id,btn){document.querySelectorAll('.page').forEach(x=>x.classList.remove('active'));$(id).classList.add('active');document.querySelectorAll('nav button').forEach(x=>x.classList.remove('active'));(btn||document.querySelector('[data-page="'+id+'"]')).classList.add('active');renderAll()}
-function renderAll(){renderDashboard();renderParties();renderRegister();renderPayments();renderStock()}
+function renderAll(){renderDashboard();renderParties();renderRegister();renderPayments();renderStock();if(typeof fillReportPartyOptions==='function')fillReportPartyOptions()}
 function table(headers,rows){return '<div class="tablewrap"><table><thead><tr>'+headers.map(x=>'<th>'+x+'</th>').join('')+'</tr></thead><tbody>'+(rows.length?rows.join(''):'<tr><td colspan="'+headers.length+'" class="muted">No records found</td></tr>')+'</tbody></table></div>'}
 function renderDashboard(){
  const active=DB.parties.filter(p=>String(p.Active)!=='false');$('supCount').textContent=active.filter(p=>p.PartyType==='Supplier').length;$('cusCount').textContent=active.filter(p=>p.PartyType==='Customer').length;
@@ -344,7 +355,7 @@ function openPayment(){
 }
 function submitPayment(ev){ev.preventDefault();call('savePayment',Object.fromEntries(new FormData(ev.target)),()=>{closeModal();toast('Payment saved');renderAll()})}
 function renderPayments(){
- $('paymentTable').innerHTML=table(['Date','Party','Transaction','Amount','Method','Action'],DB.payments.slice().reverse().map(p=>'<tr><td>'+esc(p.Date)+'</td><td>'+esc(p.PartyName)+'</td><td>'+esc(p.Direction)+'</td><td>'+money(p.Amount)+'</td><td>'+esc(p.Method)+'</td><td><button class="danger" onclick="deletePayment(\''+p.PaymentID+'\')">Delete</button></td></tr>'));
+ $('paymentTable').innerHTML=table(['Date','Party','Transaction','Amount','Method','Receipt / Action'],DB.payments.slice().reverse().map(p=>'<tr><td>'+esc(p.Date)+'</td><td>'+esc(p.PartyName)+'</td><td>'+esc(p.Direction)+'</td><td>'+money(p.Amount)+'</td><td>'+esc(p.Method)+'</td><td><div class="actions"><button class="secondary" onclick="sharePaymentReceipt(\''+p.PaymentID+'\')">Receipt / Share</button><button class="danger" onclick="deletePayment(\''+p.PaymentID+'\')">Delete</button></div></td></tr>'));
  const rows=DB.parties.map(p=>{const ent=DB.register.filter(x=>x.PartyID===p.PartyID&&x.Direction===(p.PartyType==='Supplier'?'Purchase':'Sale')).reduce((s,x)=>s+Number(x.Amount),0);const paid=DB.payments.filter(x=>x.PartyID===p.PartyID).reduce((s,x)=>s+Number(x.Amount),0);const bal=Number(p.OpeningBalance||0)+ent-paid;return '<tr><td>'+esc(p.PartyType)+'</td><td>'+esc(p.Name)+'</td><td>'+money(bal)+'</td><td>'+(p.PartyType==='Supplier'?'Payable':'Receivable')+'</td></tr>'});
  $('balancesTable').innerHTML=table(['Type','Party','Balance','Balance meaning'],rows);
 }
@@ -369,7 +380,61 @@ function openAdjustment(){
 }
 function submitAdjustment(ev){ev.preventDefault();call('saveStockAdjustment',Object.fromEntries(new FormData(ev.target)),()=>{closeModal();toast('Stock adjustment saved');renderAll()})}
 function deleteAdjustment(id){if(confirm('Delete this stock adjustment?'))performDelete('removeStockAdjustment',id)}
-async function loadReport(){showProcessing('Generating report…','Preparing report');try{let r;if(navigator.onLine){r=await apiRequest('getReport',{fromDate:$('fromDate').value,toDate:$('toDate').value});}else{const from=$('fromDate').value,to=$('toDate').value;const entries=(DB.register||[]).filter(x=>(!from||x.Date>=from)&&(!to||x.Date<=to));const sum=(d,k)=>entries.filter(x=>x.Direction===d).reduce((s,x)=>s+(Number(x[k])||0),0);r={purchaseLitres:sum('Purchase','Quantity'),saleLitres:sum('Sale','Quantity'),purchaseAmount:sum('Purchase','Amount'),saleAmount:sum('Sale','Amount'),entries};} $('reportResult').innerHTML=`<div class="cards"><div class="card"><span>Milk purchased</span><strong>${r.purchaseLitres.toFixed(2)} L</strong></div><div class="card"><span>Milk sold</span><strong>${r.saleLitres.toFixed(2)} L</strong></div><div class="card"><span>Purchase value</span><strong>${money(r.purchaseAmount)}</strong></div><div class="card"><span>Sales value</span><strong>${money(r.saleAmount)}</strong></div></div>`+table(['Date','Party','Direction','Shift','Milk','Litres','Amount'],r.entries.map(x=>'<tr><td>'+esc(x.Date)+'</td><td>'+esc(x.PartyName)+'</td><td>'+esc(x.Direction)+'</td><td>'+esc(x.Shift||'Morning')+'</td><td>'+esc(x.MilkType)+'</td><td>'+x.Quantity+'</td><td>'+money(x.Amount)+'</td></tr>'));}catch(e){toast(e.message)}finally{hideProcessing();}}
+let LAST_REPORT={title:'',headers:[],rows:[],summary:[]};
+function fillReportPartyOptions(){const el=$('reportParty');if(!el)return;const old=el.value;el.innerHTML='<option value="All">All parties</option>'+(DB.parties||[]).map(p=>'<option value="'+esc(p.PartyID)+'">'+esc(p.PartyType+' — '+p.Name)+'</option>').join('');if([...el.options].some(o=>o.value===old))el.value=old;}
+function inReportDates(x){const f=$('fromDate').value,t=$('toDate').value,d=String(x.Date||'');return (!f||d>=f)&&(!t||d<=t);}
+function partyBalance(partyId,untilDate,excludePaymentId){const p=(DB.parties||[]).find(x=>String(x.PartyID)===String(partyId));if(!p)return 0;const isSupplier=p.PartyType==='Supplier';let bal=Number(p.OpeningBalance)||0;(DB.register||[]).forEach(e=>{if(String(e.PartyID)!==String(partyId)|| (untilDate&&String(e.Date)>untilDate))return;if((isSupplier&&e.Direction==='Purchase')||(!isSupplier&&e.Direction==='Sale'))bal+=Number(e.Amount)||0;});(DB.payments||[]).forEach(x=>{if(String(x.PartyID)!==String(partyId)||String(x.PaymentID)===String(excludePaymentId)||(untilDate&&String(x.Date)>untilDate))return;bal-=Number(x.Amount)||0;});return bal;}
+function reportTable(headers,rows){return table(headers,rows.map(row=>'<tr>'+row.map(v=>'<td>'+v+'</td>').join('')+'</tr>'));}
+function setReport(title,headers,rows,summary=[]){LAST_REPORT={title,headers,rows,summary};$('reportResult').innerHTML='<h3>'+esc(title)+'</h3>'+(summary.length?'<div class="cards">'+summary.map(x=>'<div class="card"><span>'+esc(x[0])+'</span><strong>'+esc(x[1])+'</strong></div>').join('')+'</div>':'')+reportTable(headers,rows);}
+function loadReport(){
+ const type=$('reportType').value, party=$('reportParty').value, milk=$('reportMilk').value, shift=$('reportShift').value;
+ const entries=(DB.register||[]).filter(x=>inReportDates(x)&&(party==='All'||String(x.PartyID)===party)&&(milk==='All'||x.MilkType===milk)&&(shift==='All'||(x.Shift||'Morning')===shift));
+ const pays=(DB.payments||[]).filter(x=>inReportDates(x)&&(party==='All'||String(x.PartyID)===party));
+ const adj=(DB.adjustments||[]).filter(x=>inReportDates(x)&&(milk==='All'||x.MilkType===milk)&&(shift==='All'||(x.Shift||'Morning')===shift));
+ const sum=(arr,key)=>arr.reduce((a,x)=>a+(Number(x[key])||0),0), qty=(arr,d)=>sum(arr.filter(x=>x.Direction===d),'Quantity'), amt=(arr,d)=>sum(arr.filter(x=>x.Direction===d),'Amount');
+ const moneyCell=n=>esc(money(n)), litre=n=>Number(n||0).toFixed(2)+' L';
+ const entryRows=arr=>arr.map(x=>[esc(x.Date),esc(x.PartyName),esc(x.Direction),esc(x.Shift||'Morning'),esc(x.MilkType),Number(x.Quantity||0).toFixed(2),moneyCell(x.Rate),moneyCell(x.Amount)]);
+ if(type==='daily'||type==='purchase'||type==='sales'||type==='shift'||type==='milk'){
+   let a=entries;if(type==='purchase')a=a.filter(x=>x.Direction==='Purchase');if(type==='sales')a=a.filter(x=>x.Direction==='Sale');
+   let title=({daily:'Daily Milk Report',purchase:'Purchase Report',sales:'Sales Report',shift:'Morning & Evening Report',milk:'Cow & Buffalo Milk Analysis'})[type];
+   const rows=entryRows(a);
+   const summary=[['Purchase',litre(qty(a,'Purchase'))],['Sales',litre(qty(a,'Sale'))],['Purchase value',money(amt(a,'Purchase'))],['Sales value',money(amt(a,'Sale'))]];
+   setReport(title,['Date','Party','Direction','Shift','Milk','Litres','Rate','Amount'],rows,summary);return;
+ }
+ if(type==='monthly'){
+   const groups={};entries.forEach(x=>{const k=String(x.Date||'').slice(0,7)||'Unknown';groups[k]=groups[k]||{p:0,s:0,pa:0,sa:0};if(x.Direction==='Purchase'){groups[k].p+=+x.Quantity||0;groups[k].pa+=+x.Amount||0;}else{groups[k].s+=+x.Quantity||0;groups[k].sa+=+x.Amount||0;}});
+   const rows=Object.keys(groups).sort().map(k=>[esc(k),litre(groups[k].p),litre(groups[k].s),moneyCell(groups[k].pa),moneyCell(groups[k].sa)]);
+   setReport('Monthly Summary',['Month','Purchased','Sold','Purchase value','Sales value'],rows,[['Months',String(rows.length)],['Purchased',litre(qty(entries,'Purchase'))],['Sold',litre(qty(entries,'Sale'))]]);return;
+ }
+ if(type==='ledger'){
+   const ps=(DB.parties||[]).filter(p=>party==='All'||String(p.PartyID)===party), rows=[];
+   ps.forEach(p=>{const tx=[];entries.filter(x=>String(x.PartyID)===String(p.PartyID)).forEach(x=>tx.push({date:x.Date,kind:x.Direction+' '+x.MilkType,detail:Number(x.Quantity||0).toFixed(2)+' L',debit:p.PartyType==='Supplier'&&x.Direction==='Purchase'||p.PartyType==='Customer'&&x.Direction==='Sale'?Number(x.Amount)||0:0,credit:0}));pays.filter(x=>String(x.PartyID)===String(p.PartyID)).forEach(x=>tx.push({date:x.Date,kind:x.Direction,detail:x.Method||'',debit:0,credit:Number(x.Amount)||0}));tx.sort((a,b)=>String(a.date).localeCompare(String(b.date)));let bal=Number(p.OpeningBalance)||0;tx.forEach(x=>{bal+=x.debit-x.credit;rows.push([esc(p.Name),esc(x.date),esc(x.kind),esc(x.detail),moneyCell(x.debit),moneyCell(x.credit),moneyCell(bal)]);});});
+   setReport('Party Ledger',['Party','Date','Transaction','Details','Debit','Credit','Running balance'],rows);return;
+ }
+ if(type==='payments'){
+   const rows=pays.map(x=>[esc(x.Date),esc(x.PartyName),esc(x.Direction),moneyCell(x.Amount),esc(x.Method||''),esc(x.Notes||'')]);
+   setReport('Payment & Receipt Report',['Date','Party','Type','Amount','Method','Notes'],rows,[['Total payments/receipts',money(sum(pays,'Amount'))],['Transactions',String(pays.length)]]);return;
+ }
+ if(type==='balances'){
+   const ps=(DB.parties||[]).filter(p=>party==='All'||String(p.PartyID)===party);
+   const rows=ps.map(p=>{const b=partyBalance(p.PartyID,$('toDate').value||'9999-12-31');return [esc(p.PartyType),esc(p.Name),moneyCell(b),b>=0?(p.PartyType==='Supplier'?'Payable':'Receivable'):(p.PartyType==='Supplier'?'Advance':'Credit')];});
+   setReport('Outstanding Balances',['Party type','Party','Balance','Meaning'],rows,[['Parties',String(ps.length)],['Net balance',money(sum(ps.map(p=>({v:partyBalance(p.PartyID,$('toDate').value||'9999-12-31')})),'v'))]]);return;
+ }
+ if(type==='stock'){
+   const stock={Cow:{p:0,s:0,a:0},Buffalo:{p:0,s:0,a:0}};entries.forEach(x=>{const o=stock[x.MilkType];if(!o)return;if(x.Direction==='Purchase')o.p+=+x.Quantity||0;else o.s+=+x.Quantity||0;});adj.forEach(x=>{if(stock[x.MilkType])stock[x.MilkType].a+=+x.Quantity||0;});
+   const rows=['Cow','Buffalo'].filter(k=>milk==='All'||milk===k).map(k=>{const x=stock[k];return [k,litre(x.p),litre(x.s),litre(x.a),litre(x.p-x.s+x.a)];});setReport('Stock Report (selected period movement)',['Milk','Purchased','Sold','Adjustments','Net movement'],rows);return;
+ }
+ if(type==='wastage'){
+   const rows=adj.map(x=>[esc(x.Date),esc(x.Shift||'Morning'),esc(x.MilkType),Number(x.Quantity||0).toFixed(2),esc(x.Reason||''),esc(x.Notes||'')]);
+   setReport('Wastage & Stock Adjustments',['Date','Shift','Milk','Adjustment (L)','Reason','Notes'],rows,[['Net adjustment',litre(sum(adj,'Quantity'))],['Adjustments',String(adj.length)]]);return;
+ }
+}
+function csvEscape(v){const s=String(v??'');return '"'+s.replace(/"/g,'""')+'"';}
+function exportReportCSV(){if(!LAST_REPORT.headers.length){toast('Generate a report first');return;}const lines=[LAST_REPORT.headers,...LAST_REPORT.rows.map(r=>r.map(v=>String(v).replace(/<[^>]*>/g,'')))];const csv='\ufeff'+lines.map(row=>row.map(csvEscape).join(',')).join('\r\n');const blob=new Blob([csv],{type:'text/csv;charset=utf-8;'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=LAST_REPORT.title.toLowerCase().replace(/[^a-z0-9]+/g,'_')+'.csv';a.click();URL.revokeObjectURL(url);}
+function printReport(){if(!LAST_REPORT.headers.length){toast('Generate a report first');return;}const w=window.open('','_blank');if(!w){toast('Allow pop-ups to print the report');return;}w.document.write('<html><head><title>'+esc(LAST_REPORT.title)+'</title><style>body{font:13px Arial;padding:20px;color:#223}h2{margin-bottom:6px}table{border-collapse:collapse;width:100%}td,th{border:1px solid #ccc;padding:7px;text-align:left}th{background:#eee}</style></head><body><h2>'+esc(LAST_REPORT.title)+'</h2><p>Generated: '+new Date().toLocaleString()+'</p><table><thead><tr>'+LAST_REPORT.headers.map(h=>'<th>'+esc(h)+'</th>').join('')+'</tr></thead><tbody>'+LAST_REPORT.rows.map(r=>'<tr>'+r.map(v=>'<td>'+v+'</td>').join('')+'</tr>').join('')+'</tbody></table></body></html>');w.document.close();w.focus();w.print();}
+function paymentReceiptData(paymentId){const p=(DB.payments||[]).find(x=>String(x.PaymentID)===String(paymentId));if(!p)return null;const party=(DB.parties||[]).find(x=>String(x.PartyID)===String(p.PartyID));const before=partyBalance(p.PartyID,p.Date,p.PaymentID),after=before-(Number(p.Amount)||0);return {p,party,before,after};}
+function receiptText(paymentId){const d=paymentReceiptData(paymentId);if(!d)return '';const {p,party,before,after}=d;const title=p.Direction==='Payment'?'SUPPLIER PAYMENT RECEIPT':'CUSTOMER PAYMENT RECEIPT';return ['MILK MANAGEMENT SYSTEM',title,'Receipt No: '+p.PaymentID,'Date: '+p.Date,'Party: '+(p.PartyName||''),'Transaction: '+p.Direction,'Amount: '+money(p.Amount),'Payment method: '+(p.Method||'Cash'),'Previous balance: '+money(before),'Remaining '+(party?.PartyType==='Supplier'?'payable':'receivable')+': '+money(after),p.Notes?'Notes: '+p.Notes:'','Thank you.'].filter(Boolean).join('\n');}
+function sharePaymentReceipt(paymentId){const txt=receiptText(paymentId);if(!txt){toast('Receipt not found');return;}const d=paymentReceiptData(paymentId);const wa='https://wa.me/?text='+encodeURIComponent(txt);if(navigator.share){navigator.share({title:'Payment Receipt',text:txt}).catch(()=>{});}else{window.open(wa,'_blank');}if(d)toast('Receipt ready to share');}
 function closeModal(){$('modal').classList.remove('show')}
 window.addEventListener('load',()=>{init();updateSyncStatus();if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js').catch(console.error);});
 </script>
