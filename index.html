@@ -239,11 +239,11 @@ function updateSyncStatus(message){
   const el=$('syncStatus');if(!el)return;
   getQueue().then(q=>{
     const first=q[0];
-    const canRecover=!!(first&&first.status==='error'&&first.fn==='removeEntry');
+    const canRecover=!!(first&&first.status==='error'&&['removeEntry','removeParty'].includes(first.fn));
     const recoverBtn=$('recoverDeleteBtn');if(recoverBtn)recoverBtn.style.display=canRecover?'inline-block':'none';
     if(message){el.textContent=message;return;}
     if(!navigator.onLine)el.textContent='● Offline · '+q.length+' pending';
-    else if(canRecover)el.textContent='● Sync blocked · rejected register deletion';
+    else if(canRecover)el.textContent=first.fn==='removeParty'?'● Sync blocked · rejected party deletion':'● Sync blocked · rejected register deletion';
     else if(q.length)el.textContent='● '+q.length+' pending sync';
     else el.textContent='● Online · Synced';
   }).catch(()=>{el.textContent=navigator.onLine?'● Online':'● Offline';});
@@ -298,11 +298,13 @@ async function recoverFailedDelete(){
   if(!navigator.onLine){toast('Connect to the internet before restoring and resuming sync.');return;}
   const q=await getQueue();
   const failed=q[0];
-  if(!failed||failed.status!=='error'||failed.fn!=='removeEntry'){
-    toast('No rejected register deletion was found at the front of the sync queue.');
+  if(!failed||failed.status!=='error'||!['removeEntry','removeParty'].includes(failed.fn)){
+    toast('No supported rejected deletion was found at the front of the sync queue.');
     updateSyncStatus();return;
   }
-  if(!confirm('Cancel only the rejected register deletion? The original entry will be restored from Google Sheets. All other pending changes will be kept and synced.'))return;
+  const isPartyDelete=failed.fn==='removeParty';
+  const itemLabel=isPartyDelete?'party':'register entry';
+  if(!confirm('Cancel only the rejected '+itemLabel+' deletion? The original '+itemLabel+' will be restored from Google Sheets. All other pending changes will be kept and synced.'))return;
   const btn=$('recoverDeleteBtn');if(btn){btn.disabled=true;btn.textContent='Restoring…';}
   try{
     // Download authoritative server data before changing the local queue.
@@ -315,7 +317,7 @@ async function recoverFailedDelete(){
     await persistDB();
     await setQueue(q);
     renderAll();
-    toast('Original register entry restored. Resuming the remaining sync queue…');
+    toast('Original '+itemLabel+' restored. Resuming the remaining sync queue…');
     await syncNow();
   }catch(err){
     toast('Restore failed: '+err.message+'. Your pending queue has been kept.');
