@@ -1,72 +1,377 @@
-<!doctype html>
-<html lang="en">
+<!DOCTYPE html>
+<html>
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-  <meta name="theme-color" content="#145b3c">
-  <meta name="description" content="Milk Management System for suppliers, customers, daily milk register, payments and stock.">
-  <link rel="manifest" href="manifest.webmanifest">
-  <link rel="icon" href="icons/icon-192.png">
-  <link rel="apple-touch-icon" href="icons/icon-192.png">
-  <title>Milk Management</title>
+  <meta name="theme-color" content="#3977d5">
+  <meta name="description" content="Offline-first Milk Management System">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" href="./icons/icon-192.png">
+  <script src="./app-config.js"></script>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
   <style>
-    :root{color-scheme:light;--green:#145b3c;--green2:#0e442d;--bg:#f2f6f3;--line:#dce7df;--muted:#617168}
-    *{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;font-family:system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif;background:var(--bg);color:#1d3328}
-    .app{height:100%;height:100dvh;display:flex;flex-direction:column;overflow:hidden}
-    button{font:inherit;border:0;cursor:pointer}
-    #frameWrap{flex:1;min-height:0;position:relative;background:white}
-    iframe{width:100%;height:100%;border:0;background:white;display:block}
-    .actions{position:absolute;right:12px;top:12px;display:flex;gap:6px;z-index:3;opacity:.22;transition:opacity .2s}
-    .actions:hover,.actions:focus-within{opacity:1}
-    .iconbtn{background:#145b3c;color:white;border-radius:10px;min-width:38px;height:38px;font-size:17px;box-shadow:0 2px 8px #0002}
-    .offline{display:none;position:absolute;left:12px;right:12px;bottom:12px;padding:10px 13px;background:#fff4d6;color:#654b08;border:1px solid #f0d98d;border-radius:12px;font-size:13px;box-shadow:0 2px 10px #0001}
-    .setup{position:absolute;inset:0;display:none;align-items:center;justify-content:center;padding:22px;background:var(--bg)}.setupcard{width:min(440px,100%);background:#fff;border:1px solid var(--line);border-radius:18px;padding:22px;box-shadow:0 8px 30px #143b2814}.setup h1{font-size:22px;margin:0 0 8px}.setup p{color:var(--muted);line-height:1.5;font-size:14px}.setup label{font-weight:650;font-size:13px}.setup input{width:100%;padding:13px;border:1px solid #cad8ce;border-radius:10px;margin:8px 0 14px;font:inherit}.primary{width:100%;padding:13px;border-radius:10px;background:var(--green);color:white;font-weight:700}.hint{font-size:12px!important;overflow-wrap:anywhere}
+    :root{--green:#16784b;--dark:#173c2c;--bg:#f4f7f5;--line:#e2e9e4;--muted:#64746a}
+    *{box-sizing:border-box}body{margin:0;background:var(--bg);font:14px Arial,sans-serif;color:#203329}
+    header{background:var(--dark);color:#fff;padding:18px 24px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+    header h1{font-size:21px;margin:0}header small{opacity:.8}
+    .layout{display:flex;min-height:calc(100vh - 65px)}
+    nav{width:245px;flex:0 0 245px;background:linear-gradient(165deg,#ffffff 0%,#f2f8f4 100%);border-right:1px solid var(--line);padding:18px 13px;position:relative;overflow:hidden}
+    nav:before{content:"";position:absolute;width:190px;height:190px;border-radius:50%;background:#dff2e6;right:-105px;top:-95px;opacity:.7;pointer-events:none}
+    .nav-brand{position:relative;display:flex;align-items:center;gap:11px;padding:10px 11px 19px;margin-bottom:10px;border-bottom:1px solid #e4eee7;color:var(--dark)}
+    .nav-brand .brand-mark{width:39px;height:39px;display:grid;place-items:center;border-radius:13px;background:linear-gradient(135deg,#1b8b59,#125638);color:#fff;font-size:21px;box-shadow:0 6px 15px #16784b35}
+    .nav-brand strong{display:block;font-size:13px;letter-spacing:.2px}.nav-brand small{display:block;color:#789084;font-size:10px;margin-top:3px}
+    nav button{position:relative;display:flex;align-items:center;gap:13px;width:100%;text-align:left;border:1px solid transparent;background:transparent;padding:12px 13px;border-radius:12px;margin:5px 0;color:#496456;cursor:pointer;font-weight:600;transition:background .22s ease,color .22s ease,transform .22s ease,box-shadow .22s ease;overflow:hidden}
+    nav button .nav-icon{width:30px;height:30px;display:grid;place-items:center;border-radius:9px;background:#edf5ef;font-size:16px;transition:transform .25s ease,background .25s ease;flex:0 0 30px}
+    nav button:after{content:"";position:absolute;left:0;top:20%;bottom:20%;width:3px;border-radius:0 4px 4px 0;background:var(--green);transform:scaleY(0);transition:transform .22s ease}
+    nav button.active{background:linear-gradient(100deg,#e5f5eb,#f4faf6);border-color:#d8ecdf;color:var(--green);box-shadow:0 5px 14px #1b754b12}
+    nav button.active:after{transform:scaleY(1)}nav button.active .nav-icon{background:#d2eddb;transform:scale(1.06)}
+    nav button:hover{background:#edf6f0;color:var(--green);transform:translateX(3px)}nav button:hover .nav-icon{transform:rotate(-7deg) scale(1.08);background:#dcefe2}
+    main{padding:22px;flex:1;min-width:0}.page{display:none}.page.active{display:block;animation:pageIn .32s cubic-bezier(.2,.75,.25,1) both}
+    @keyframes pageIn{from{opacity:0;transform:translateY(9px)}to{opacity:1;transform:translateY(0)}}
+    @media(prefers-reduced-motion:reduce){*,*:before,*:after{animation-duration:.01ms!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}
+    h2{margin:0 0 16px;font-size:21px}.cards{display:grid;grid-template-columns:repeat(4,minmax(140px,1fr));gap:13px;margin-bottom:20px}
+    .card,.panel{background:#fff;border:1px solid var(--line);border-radius:12px;padding:16px}
+    .card span{color:var(--muted);font-size:12px}.card strong{display:block;font-size:24px;margin-top:9px;color:var(--dark)}
+    .panel{margin-bottom:16px}.toolbar{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-bottom:13px}
+    button.primary{background:var(--green);color:#fff;border:0;border-radius:7px;padding:10px 15px;cursor:pointer}
+    button.secondary{background:#edf3ef;color:#284b39;border:1px solid var(--line);border-radius:7px;padding:9px 13px;cursor:pointer}
+    button.danger{background:#fff0ee;color:#a33125;border:1px solid #f1d2ce;border-radius:6px;padding:6px 9px;cursor:pointer}
+    input,select,textarea{width:100%;padding:10px;border:1px solid #d6e0d9;border-radius:7px;background:#fff;font:inherit}
+    label{display:block;font-size:12px;color:#52665a;margin:0 0 5px}.field{margin-bottom:12px}
+    .formgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+    table{width:100%;border-collapse:collapse;background:#fff}th,td{text-align:left;padding:10px;border-bottom:1px solid var(--line);white-space:nowrap}
+    th{font-size:12px;color:#5d7165;background:#f7faf8}td{font-size:13px}.tablewrap{overflow:auto;border:1px solid var(--line);border-radius:9px}
+    .muted{color:var(--muted)}.pill{background:#eaf5ee;color:#176a43;padding:4px 8px;border-radius:20px;font-size:11px}
+    .modal{display:none;position:fixed;inset:0;background:#10291c88;align-items:center;justify-content:center;padding:15px;z-index:5}
+    .modal.show{display:flex}.modalbox{background:#fff;border-radius:13px;padding:20px;width:min(620px,100%);max-height:92vh;overflow:auto}
+    .modalhead{display:flex;justify-content:space-between;align-items:center;margin-bottom:15px}.modalhead h3{margin:0}
+    .actions{display:flex;gap:7px}.notice{padding:11px;border-radius:8px;background:#fff7df;color:#765500;margin-bottom:12px}
+    #toast{position:fixed;bottom:18px;right:18px;background:#193e2d;color:#fff;padding:12px 17px;border-radius:8px;display:none;z-index:9}
+    @media(max-width:800px){.layout{display:block}nav{width:100%;display:flex;align-items:center;gap:6px;overflow-x:auto;overflow-y:hidden;border-right:0;border-bottom:1px solid var(--line);padding:8px 10px;scrollbar-width:none}nav::-webkit-scrollbar{display:none}.nav-brand{display:none}nav button{white-space:nowrap;width:auto;flex:0 0 auto;margin:0;padding:8px 11px;gap:8px;font-size:12px}nav button .nav-icon{width:27px;height:27px;flex-basis:27px}nav button:hover{transform:translateY(-2px)}nav button:after{left:15%;right:15%;top:auto;bottom:0;width:auto;height:3px;transform:scaleX(0)}nav button.active:after{transform:scaleX(1)}.cards{grid-template-columns:repeat(2,1fr)}main{padding:14px}}
+    @media(max-width:480px){.formgrid{grid-template-columns:1fr}.cards{grid-template-columns:1fr 1fr}header{padding:14px}header h1{font-size:18px}nav button{padding:7px 9px}}
+
+
+    /* Global circular database processing indicator */
+    #processingOverlay{position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:rgba(247,250,255,.72);backdrop-filter:blur(3px);z-index:10000}
+    #processingOverlay.show{display:flex}
+    .processing-card{min-width:190px;padding:23px 28px 20px;background:#fff;border:1px solid #e3eaf5;border-radius:18px;box-shadow:0 18px 55px rgba(37,59,94,.18);display:flex;flex-direction:column;align-items:center;gap:12px}
+    .processing-ring{width:54px;height:54px;border-radius:50%;border:5px solid #e8effb;border-top-color:#3977d5;border-right-color:#31a88a;animation:processingSpin .8s linear infinite;position:relative}
+    .processing-ring:after{content:"";position:absolute;inset:8px;border-radius:50%;border:3px solid #f0eafa;border-bottom-color:#9875d5;animation:processingSpin 1.15s linear infinite reverse}
+    .processing-title{font-size:13px;font-weight:700;color:#2d405f;letter-spacing:.2px}
+    .processing-subtitle{font-size:11px;color:#8490a4}
+    @keyframes processingSpin{to{transform:rotate(360deg)}}
+    @media(prefers-reduced-motion:reduce){.processing-ring,.processing-ring:after{animation-duration:2s}}
+
+    /* Light, clean dashboard theme */
+    :root{--green:#3977d5;--dark:#25344f;--bg:#f6f8fc;--line:#e4e9f2;--muted:#748096}
+    body{background:var(--bg);color:#29364b}
+    header{background:#ffffff;color:#26354d;border-bottom:1px solid #e5eaf2;box-shadow:0 2px 10px #2438580a}
+    header small{color:#7b879b;opacity:1}
+    nav{background:#ffffff;border-right:1px solid #e6ebf3}
+    nav:before{background:#e9f1ff}
+    .nav-brand{color:#2c4266;border-bottom-color:#edf0f6}
+    .nav-brand .brand-mark{background:linear-gradient(135deg,#4f8fe8,#376fc4);box-shadow:0 5px 14px #3977d52b}
+    .nav-brand small{color:#8793a8}
+    nav button{color:#59677e}
+    nav button .nav-icon{background:#f0f4fb;color:#5276ad}
+    nav button:after{background:#3977d5}
+    nav button.active{background:#edf4ff;border-color:#dce9ff;color:#2868c2;box-shadow:0 4px 12px #3977d510}
+    nav button.active .nav-icon{background:#dceaff}
+    nav button:hover{background:#f2f6fd;color:#2868c2}
+    nav button:hover .nav-icon{background:#e3edfc}
+    .card,.panel{border-color:#e5eaf2;box-shadow:0 3px 12px #25385808}
+    .card{border-top:3px solid #6b9be2}
+    .cards .card:nth-child(2){border-top-color:#31a88a}
+    .cards .card:nth-child(3){border-top-color:#e7a34b}
+    .cards .card:nth-child(4){border-top-color:#9875d5}
+    .card strong{color:#2d405f}
+    h2{color:#2b3b56}
+    button.primary{background:#3977d5;color:#fff}
+    button.primary:hover{background:#2e67bd}
+    button.secondary{background:#f1f5fb;color:#435a7b;border-color:#e0e7f1}
+    button.danger{background:#fff2f1;color:#b64a43;border-color:#f4d8d5}
+    input,select,textarea{border-color:#dce3ee;background:#fff;color:#2d3b52}
+    input:focus,select:focus,textarea:focus{outline:2px solid #cfe0fb;border-color:#78a5e7}
+    label{color:#65748c}
+    th{color:#526581;background:#f3f6fb}
+    .pill{background:#e7f7f1;color:#218365}
+    .modal{background:#26354d66}
+    #toast{background:#2c456d}
+    .notice{background:#fff8e9;color:#88621e;border:1px solid #f4e7c5}
   </style>
 </head>
 <body>
-<div class="app">
-  <main id="frameWrap">
-    <div class="actions" aria-label="App controls">
-      <button class="iconbtn" id="refreshBtn" aria-label="Refresh app" title="Refresh">↻</button>
-      <button class="iconbtn" id="installBtn" aria-label="Install app" title="Install" hidden>⇩</button>
-      <button class="iconbtn" id="settingsBtn" aria-label="Settings" title="Settings">⚙</button>
+<header><div><h1>🥛 Milk Management System</h1><small>Supplier • Customer • Daily Register • Accounts</small></div><div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><span id="syncStatus" style="font-size:12px;background:#edf4ff;color:#2868c2;padding:7px 10px;border-radius:20px">● Starting…</span><button class="secondary" onclick="syncNow()" style="background:#edf4ff">↻ Sync Now</button><small id="today"></small></div></header>
+<div class="layout">
+<nav aria-label="Main menu">
+  <div class="nav-brand"><span class="brand-mark">🥛</span><div><strong>MILK MANAGER</strong><small>DAIRY CONTROL PANEL</small></div></div>
+  <button class="active" data-page="dashboard"><span class="nav-icon">▦</span><span>Dashboard</span></button>
+  <button data-page="parties"><span class="nav-icon">♙</span><span>Suppliers & Customers</span></button>
+  <button data-page="register"><span class="nav-icon">▤</span><span>Daily Register</span></button>
+  <button data-page="payments"><span class="nav-icon">৳</span><span>Payments</span></button>
+  <button data-page="stock"><span class="nav-icon">▣</span><span>Milk Stock</span></button>
+  <button data-page="reports"><span class="nav-icon">▥</span><span>Reports</span></button>
+</nav>
+<main>
+<section id="dashboard" class="page active">
+  <h2>Dashboard</h2>
+  <div class="cards">
+    <div class="card"><span>Total Suppliers</span><strong id="supCount">0</strong></div>
+    <div class="card"><span>Total Customers</span><strong id="cusCount">0</strong></div>
+    <div class="card"><span>Today's Purchase (L)</span><strong id="todayPurchase">0</strong></div>
+    <div class="card"><span>Today's Sale (L)</span><strong id="todaySale">0</strong></div>
+  </div>
+  <div class="panel"><h3>Today's Milk Summary</h3><div id="todaySummary" class="muted">Loading...</div></div>
+  <div class="panel"><h3>Recent Register Entries</h3><div id="recentEntries"></div></div>
+</section>
+
+<section id="parties" class="page">
+  <div class="toolbar"><h2>Suppliers & Customers</h2><button class="primary" onclick="openParty()">+ Add Party</button></div>
+  <div class="toolbar"><select id="partyFilter" style="max-width:220px" onchange="renderParties()"><option value="All">All Parties</option><option>Supplier</option><option>Customer</option></select><input id="partySearch" placeholder="Search name or phone..." style="max-width:260px" oninput="renderParties()"></div>
+  <div id="partyTable"></div>
+</section>
+
+<section id="register" class="page">
+  <div class="toolbar"><h2>Daily Milk Register</h2><button class="primary" onclick="openEntry()">+ Add Daily Entry</button></div>
+  <div class="toolbar"><input id="regDate" type="date" style="max-width:190px" onchange="renderRegister()"><select id="regShift" style="max-width:170px" onchange="renderRegister()"><option value="All">All shifts</option><option>Morning</option><option>Evening</option></select><select id="regDirection" style="max-width:190px" onchange="renderRegister()"><option value="All">Purchase & Sale</option><option>Purchase</option><option>Sale</option></select></div>
+  <div id="registerTable"></div>
+</section>
+
+<section id="payments" class="page">
+  <div class="toolbar"><h2>Payments</h2><button class="primary" onclick="openPayment()">+ Add Payment</button></div>
+  <div class="notice">Supplier payments reduce the amount payable. Customer receipts reduce the amount receivable.</div>
+  <div id="paymentTable"></div>
+  <div class="panel" style="margin-top:16px"><h3>Party Balances</h3><div id="balancesTable"></div></div>
+</section>
+
+<section id="stock" class="page">
+  <div class="toolbar"><h2>Milk Stock Management</h2><button class="primary" onclick="openAdjustment()">+ Stock Adjustment / Wastage</button></div>
+  <div class="cards" id="stockCards"></div>
+  <div class="panel"><h3>Stock by Milk Type</h3><div id="stockSummary"></div></div>
+  <div class="panel"><h3>Recent Stock Adjustments</h3><div id="adjustmentTable"></div></div>
+  <div class="notice">Purchases increase stock, sales decrease stock. For wastage/loss enter a negative quantity; for extra physical stock enter a positive quantity. All quantities are in litres.</div>
+</section>
+
+<section id="reports" class="page">
+  <h2>Reports</h2>
+  <div class="panel">
+    <div class="formgrid">
+      <div class="field"><label>From date</label><input id="fromDate" type="date"></div>
+      <div class="field"><label>To date</label><input id="toDate" type="date"></div>
     </div>
-    <iframe id="appFrame" title="Milk Management System" allow="clipboard-read; clipboard-write" referrerpolicy="strict-origin-when-cross-origin"></iframe>
-    <div class="offline" id="offlineNotice">You are offline. The app shell is available, but live records and saving require an internet connection.</div>
-    <section class="setup" id="setupPanel">
-      <div class="setupcard">
-        <h1>Connect your milk system</h1>
-        <p>Paste the deployed Google Apps Script Web App URL. Use the URL ending in <b>/exec</b>, not the editor URL.</p>
-        <label for="appUrl">Apps Script Web App URL</label>
-        <input id="appUrl" type="url" inputmode="url" placeholder="https://script.google.com/macros/s/.../exec" autocomplete="url">
-        <button class="primary" id="saveUrl">Connect app</button>
-        <p class="hint">The URL is saved only in this device's browser storage.</p>
-      </div>
-    </section>
-  </main>
+    <button class="primary" onclick="loadReport()">Generate Report</button>
+    <div id="reportResult" style="margin-top:15px"></div>
+  </div>
+</section>
+</main>
 </div>
-<script src="app-config.js"></script>
+
+<div class="modal" id="modal"><div class="modalbox"><div class="modalhead"><h3 id="modalTitle">Add</h3><button class="secondary" onclick="closeModal()">✕</button></div><div id="modalBody"></div></div></div>
+<div id="toast" role="status" aria-live="polite"></div>
+<div id="processingOverlay" role="status" aria-live="polite" aria-label="Processing database request">
+  <div class="processing-card">
+    <div class="processing-ring" aria-hidden="true"></div>
+    <div class="processing-title" id="processingTitle">Please wait</div>
+    <div class="processing-subtitle" id="processingSubtitle">Connecting to database…</div>
+  </div>
+</div>
+
 <script>
-(() => {
-  const frame=document.getElementById('appFrame'), panel=document.getElementById('setupPanel');
-  const input=document.getElementById('appUrl'), offline=document.getElementById('offlineNotice');
-  const validUrl=value=>{try{const u=new URL(value);return u.protocol==='https:'&&u.hostname==='script.google.com'&&u.pathname.includes('/macros/s/')&&u.pathname.endsWith('/exec')}catch(e){return false}};
-  const saved=()=>localStorage.getItem('milkAppsScriptUrl')||window.MILK_APP_URL||'';
-  function connect(url){if(!validUrl(url)){alert('Please enter a valid Google Apps Script Web App URL ending in /exec.');return}localStorage.setItem('milkAppsScriptUrl',url);panel.style.display='none';frame.src=url}
-  function showSetup(){input.value=saved();panel.style.display='flex'}
-  const current=saved();if(validUrl(current)){frame.src=current}else{showSetup()}
-  document.getElementById('saveUrl').addEventListener('click',()=>connect(input.value.trim()));
-  document.getElementById('settingsBtn').addEventListener('click',showSetup);
-  document.getElementById('refreshBtn').addEventListener('click',()=>{if(frame.src)frame.contentWindow.location.reload();else showSetup()});
-  window.addEventListener('online',()=>offline.style.display='none');
-  window.addEventListener('offline',()=>offline.style.display='block');
-  if(!navigator.onLine)offline.style.display='block';
-  let installPrompt=null;const installBtn=document.getElementById('installBtn');
-  window.addEventListener('beforeinstallprompt',event=>{event.preventDefault();installPrompt=event;installBtn.hidden=false});
-  installBtn.addEventListener('click',async()=>{if(!installPrompt)return;installPrompt.prompt();await installPrompt.userChoice;installPrompt=null;installBtn.hidden=true});
-  window.addEventListener('appinstalled',()=>{installBtn.hidden=true});
-  if('serviceWorker' in navigator && location.protocol.startsWith('http'))navigator.serviceWorker.register('./sw.js').catch(console.error);
-})();
+let DB={parties:[],register:[],payments:[]};
+const $=id=>document.getElementById(id);
+const today=()=>new Date().toISOString().slice(0,10);
+const money=n=>'Rs. '+Number(n||0).toLocaleString('en-PK',{maximumFractionDigits:2});
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+
+let processingCount = 0;
+function showProcessing(title='Please wait', subtitle='Connecting to database…') {
+  processingCount++;
+  $('processingTitle').textContent = title;
+  $('processingSubtitle').textContent = subtitle;
+  $('processingOverlay').classList.add('show');
+}
+function hideProcessing() {
+  processingCount = Math.max(0, processingCount - 1);
+  if (!processingCount) $('processingOverlay').classList.remove('show');
+}
+
+// Offline-first data layer. IndexedDB is local to this device; Google Sheets is shared.
+const LOCAL_DB_NAME='MilkManagementOfflineV1';
+let localReady=null, syncBusy=false;
+function openLocalDB(){
+  if(localReady)return localReady;
+  localReady=new Promise((resolve,reject)=>{
+    const req=indexedDB.open(LOCAL_DB_NAME,1);
+    req.onupgradeneeded=()=>{if(!req.result.objectStoreNames.contains('kv'))req.result.createObjectStore('kv',{keyPath:'key'});};
+    req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);
+  });return localReady;
+}
+async function localGet(key){const db=await openLocalDB();return new Promise((resolve,reject)=>{const r=db.transaction('kv').objectStore('kv').get(key);r.onsuccess=()=>resolve(r.result?.value);r.onerror=()=>reject(r.error);});}
+async function localSet(key,value){const db=await openLocalDB();return new Promise((resolve,reject)=>{const r=db.transaction('kv','readwrite').objectStore('kv').put({key,value});r.onsuccess=()=>resolve();r.onerror=()=>reject(r.error);});}
+const uuid=()=>('xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g,c=>{const r=Math.random()*16|0;return(c==='x'?r:(r&3|8)).toString(16)}));
+function apiRequest(action,arg){
+  return new Promise((resolve,reject)=>{
+    const cfg=window.MILK_APP_CONFIG||{};const endpoint=cfg.SCRIPT_URL||'';
+    if(!endpoint){reject(new Error('Set SCRIPT_URL in app-config.js first.'));return;}
+    const cb='__mms_cb_'+Date.now()+'_'+Math.random().toString(36).slice(2);
+    const payload=btoa(unescape(encodeURIComponent(JSON.stringify(arg===undefined?null:arg))));
+    const script=document.createElement('script');let timer=setTimeout(()=>finish(new Error('Server timeout. Your change remains saved on this device.')),25000);
+    function finish(err,data){clearTimeout(timer);delete window[cb];script.remove();err?reject(err):resolve(data);}
+    window[cb]=result=>{if(result&&result.error)finish(new Error(result.error));else finish(null,result);};
+    script.onerror=()=>finish(new Error('Could not reach Google Sheets. Your change remains saved offline.'));
+    const url=new URL(endpoint);url.searchParams.set('api','1');url.searchParams.set('action',action);url.searchParams.set('payload',payload);url.searchParams.set('callback',cb);url.searchParams.set('token',cfg.SYNC_TOKEN||'');
+    script.src=url.toString();document.head.appendChild(script);
+  });
+}
+async function getQueue(){return (await localGet('queue'))||[];}
+async function setQueue(q){await localSet('queue',q);updateSyncStatus();}
+function updateSyncStatus(message){
+  const el=$('syncStatus');if(!el)return;
+  getQueue().then(q=>{if(message){el.textContent=message;return;}if(!navigator.onLine)el.textContent='● Offline · '+q.length+' pending';else if(q.length)el.textContent='● '+q.length+' pending sync';else el.textContent='● Online · Synced';}).catch(()=>{el.textContent=navigator.onLine?'● Online':'● Offline';});
+}
+async function persistDB(){await localSet('db',DB);}
+function calcLocalStock(){const out={};['Cow','Buffalo'].forEach(t=>{let p=0,s=0,a=0;(DB.register||[]).forEach(x=>{if(x.MilkType===t){if(x.Direction==='Purchase')p+=+x.Quantity||0;if(x.Direction==='Sale')s+=+x.Quantity||0;}});(DB.adjustments||[]).forEach(x=>{if(x.MilkType===t)a+=+x.Quantity||0;});out[t]={purchased:p,sold:s,adjustments:a,onHand:p-s+a};});DB.stock=out;}
+function applyLocal(fn,arg){
+  const o=Object.assign({},arg||{});const party=(DB.parties||[]).find(x=>String(x.PartyID)===String(o.PartyID));
+  if(fn==='saveParty'){o.PartyID=o.PartyID||uuid();o.Active=o.Active===true||String(o.Active)==='true';const i=DB.parties.findIndex(x=>x.PartyID===o.PartyID);i<0?DB.parties.push(o):DB.parties.splice(i,1,o);}
+  else if(fn==='saveEntry'){o.EntryID=o.EntryID||uuid();o.PartyName=party?.Name||o.PartyName||'';o.Shift=o.Shift||'Morning';o.Rate=Number(o.Rate)||0;o.Quantity=Number(o.Quantity)||0;o.Amount=Math.round(o.Rate*o.Quantity*100)/100;const i=DB.register.findIndex(x=>x.EntryID===o.EntryID);i<0?DB.register.push(o):DB.register.splice(i,1,o);}
+  else if(fn==='savePayment'){o.PaymentID=o.PaymentID||uuid();o.PartyName=party?.Name||'';o.Direction=party?.PartyType==='Supplier'?'Payment':'Receipt';o.Amount=Number(o.Amount)||0;DB.payments.push(o);}
+  else if(fn==='saveStockAdjustment'){o.AdjustmentID=o.AdjustmentID||uuid();o.Quantity=Number(o.Quantity)||0;DB.adjustments=DB.adjustments||[];DB.adjustments.push(o);}
+  else if(fn==='removeParty')DB.parties=DB.parties.filter(x=>x.PartyID!==o.id);
+  else if(fn==='removeEntry')DB.register=DB.register.filter(x=>x.EntryID!==o.id);
+  else if(fn==='removePayment')DB.payments=DB.payments.filter(x=>x.PaymentID!==o.id);
+  else if(fn==='removeStockAdjustment')DB.adjustments=(DB.adjustments||[]).filter(x=>x.AdjustmentID!==o.id);
+  calcLocalStock();return o;
+}
+async function enqueue(fn,arg){const q=await getQueue();q.push({opId:uuid(),fn,arg,createdAt:new Date().toISOString(),status:'pending'});await setQueue(q);}
+async function mutate(fn,arg,done){
+  const payload=Object.assign({},arg||{});
+  if(fn==='saveParty')payload.PartyID=payload.PartyID||uuid();
+  if(fn==='saveEntry')payload.EntryID=payload.EntryID||uuid();
+  if(fn==='savePayment')payload.PaymentID=payload.PaymentID||uuid();
+  if(fn==='saveStockAdjustment')payload.AdjustmentID=payload.AdjustmentID||uuid();
+  applyLocal(fn,payload);await persistDB();await enqueue(fn,payload);renderAll();
+  if(typeof done==='function')done(DB);
+  toast(navigator.onLine?'Saved on this device · Syncing…':'Saved offline · Will sync when online');
+  if(navigator.onLine)syncNow();
+}
+function call(fn,arg,done){
+  const labels={getInitialData:['Loading your data…','Fetching records'],saveParty:['Saving party…','Saving locally and syncing'],saveEntry:['Saving milk entry…','Saving locally and syncing'],savePayment:['Saving payment…','Saving locally and syncing'],saveStockAdjustment:['Saving stock adjustment…','Saving locally and syncing']};
+  if(fn!=='getInitialData'){showProcessing(...(labels[fn]||['Saving…','Storing locally']));mutate(fn,arg,()=>{hideProcessing();if(done)done(DB)}).catch(e=>{hideProcessing();toast(e.message)});return;}
+  showProcessing(...labels.getInitialData);
+  (async()=>{try{const cached=await localGet('db');if(cached){DB=cached;renderAll();}else{DB={parties:[],register:[],payments:[],adjustments:[],stock:{}};}
+    if(navigator.onLine){try{await syncNow();}catch(e){if(!cached)throw e;updateSyncStatus('● Offline cache · '+e.message);}}
+    else if(!cached)toast('No offline data yet. Connect once to download your records.');
+    if(done)done(DB);
+  }catch(e){toast(e.message);}finally{hideProcessing();updateSyncStatus();}})();
+}
+async function syncNow(){if(syncBusy||!navigator.onLine)return;syncBusy=true;updateSyncStatus('● Syncing…');try{
+  let q=await getQueue();
+  while(q.length){const item=q[0];try{const arg=item.arg||{};let result;
+    if(item.fn.startsWith('remove'))result=await apiRequest(item.fn,arg.id);
+    else result=await apiRequest(item.fn,arg);
+    q.shift();await setQueue(q);
+  }catch(err){item.status='error';item.error=err.message;await setQueue(q);updateSyncStatus('● Sync issue · '+q.length+' pending');toast('Sync paused: '+err.message);return;}}
+  const fresh=await apiRequest('getInitialData');DB=fresh;await persistDB();renderAll();updateSyncStatus('● Online · Synced');
+}catch(e){updateSyncStatus('● Sync failed');}finally{syncBusy=false;}}
+async function performDelete(fn,id){applyLocal(fn,{id});await persistDB();await enqueue(fn,{id});renderAll();toast(navigator.onLine?'Deleted locally · Syncing…':'Deleted offline · Will sync later');if(navigator.onLine)syncNow();}
+window.addEventListener('online',()=>{updateSyncStatus();syncNow();});window.addEventListener('offline',()=>updateSyncStatus());document.addEventListener('visibilitychange',()=>{if(!document.hidden&&navigator.onLine)syncNow();});setInterval(()=>{if(navigator.onLine&&!syncBusy){syncNow().catch(()=>{});}},45000);
+
+
+
+function toast(s){$('toast').textContent=s;$('toast').style.display='block';setTimeout(()=>$('toast').style.display='none',3000)}
+function init(){ $('today').textContent=new Date().toLocaleDateString();$('regDate').value=today();$('fromDate').value=today().slice(0,8)+'01';$('toDate').value=today();document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>showPage(b.dataset.page,b));call('getInitialData',null,renderAll)}
+function showPage(id,btn){document.querySelectorAll('.page').forEach(x=>x.classList.remove('active'));$(id).classList.add('active');document.querySelectorAll('nav button').forEach(x=>x.classList.remove('active'));(btn||document.querySelector('[data-page="'+id+'"]')).classList.add('active');renderAll()}
+function renderAll(){renderDashboard();renderParties();renderRegister();renderPayments();renderStock()}
+function table(headers,rows){return '<div class="tablewrap"><table><thead><tr>'+headers.map(x=>'<th>'+x+'</th>').join('')+'</tr></thead><tbody>'+(rows.length?rows.join(''):'<tr><td colspan="'+headers.length+'" class="muted">No records found</td></tr>')+'</tbody></table></div>'}
+function renderDashboard(){
+ const active=DB.parties.filter(p=>String(p.Active)!=='false');$('supCount').textContent=active.filter(p=>p.PartyType==='Supplier').length;$('cusCount').textContent=active.filter(p=>p.PartyType==='Customer').length;
+ const es=DB.register.filter(e=>e.Date===today());const sum=(d,k)=>d.filter(x=>x.Direction===k).reduce((a,x)=>a+Number(x.Quantity||0),0);
+ $('todayPurchase').textContent=sum(es,'Purchase').toFixed(2);$('todaySale').textContent=sum(es,'Sale').toFixed(2);
+ const cow=es.filter(x=>x.MilkType==='Cow'),buf=es.filter(x=>x.MilkType==='Buffalo');
+ $('todaySummary').innerHTML='<p>Cow milk: Purchase '+sum(cow,'Purchase').toFixed(2)+' L · Sale '+sum(cow,'Sale').toFixed(2)+' L</p><p>Buffalo milk: Purchase '+sum(buf,'Purchase').toFixed(2)+' L · Sale '+sum(buf,'Sale').toFixed(2)+' L</p>';
+ $('recentEntries').innerHTML=table(['Date','Party','Direction','Shift','Milk','Litres','Amount'],DB.register.slice(-8).reverse().map(x=>'<tr><td>'+esc(x.Date)+'</td><td>'+esc(x.PartyName)+'</td><td>'+esc(x.Direction)+'</td><td>'+esc(x.Shift||'Morning')+'</td><td>'+esc(x.MilkType)+'</td><td>'+Number(x.Quantity).toFixed(2)+'</td><td>'+money(x.Amount)+'</td></tr>'));
+}
+function renderParties(){
+ const f=$('partyFilter').value,s=$('partySearch').value.toLowerCase();
+ const list=DB.parties.filter(p=>(f==='All'||p.PartyType===f)&&(`${p.Name} ${p.Phone}`.toLowerCase().includes(s)));
+ $('partyTable').innerHTML=table(['Type','Name','Phone','Cow Rate','Buffalo Rate','Status','Actions'],list.map(p=>'<tr><td>'+esc(p.PartyType)+'</td><td>'+esc(p.Name)+'</td><td>'+esc(p.Phone)+'</td><td>'+money(p.CowRate)+'</td><td>'+money(p.BuffaloRate)+'</td><td>'+(String(p.Active)==='false'?'Inactive':'<span class="pill">Active</span>')+'</td><td><div class="actions"><button class="secondary" onclick="openParty(\''+p.PartyID+'\')">Edit</button><button class="danger" onclick="deleteParty(\''+p.PartyID+'\')">Delete</button></div></td></tr>'));
+}
+function openParty(id){
+ const p=DB.parties.find(x=>x.PartyID===id)||{PartyType:'Supplier',Name:'',Phone:'',Address:'',CowRate:0,BuffaloRate:0,OpeningBalance:0,Active:true};
+ $('modalTitle').textContent=id?'Edit Party':'Add Party';
+ $('modalBody').innerHTML=`<form onsubmit="submitParty(event,'${id||''}')"><div class="formgrid">
+ <div class="field"><label>Party Type</label><select name="PartyType"><option ${p.PartyType==='Supplier'?'selected':''}>Supplier</option><option ${p.PartyType==='Customer'?'selected':''}>Customer</option></select></div>
+ <div class="field"><label>Name *</label><input name="Name" required value="${esc(p.Name)}"></div>
+ <div class="field"><label>Phone</label><input name="Phone" value="${esc(p.Phone)}"></div><div class="field"><label>Address</label><input name="Address" value="${esc(p.Address)}"></div>
+ <div class="field"><label>Cow milk rate (Rs/L)</label><input name="CowRate" type="number" min="0" step=".01" value="${p.CowRate||0}"></div>
+ <div class="field"><label>Buffalo milk rate (Rs/L)</label><input name="BuffaloRate" type="number" min="0" step=".01" value="${p.BuffaloRate||0}"></div>
+ <div class="field"><label>Opening balance (Rs)</label><input name="OpeningBalance" type="number" step=".01" value="${p.OpeningBalance||0}"></div>
+ <div class="field"><label>Status</label><select name="Active"><option value="true" ${String(p.Active)!=='false'?'selected':''}>Active</option><option value="false" ${String(p.Active)==='false'?'selected':''}>Inactive</option></select></div></div><button class="primary">Save Party</button></form>`;
+ $('modal').classList.add('show');
+}
+function submitParty(ev,id){ev.preventDefault();const o=Object.fromEntries(new FormData(ev.target));o.PartyID=id||'';o.Active=o.Active==='true';call('saveParty',o,()=>{closeModal();toast('Party saved');renderAll()})}
+function deleteParty(id){if(confirm('Delete this party?'))performDelete('removeParty',id)}
+function openEntry(id){
+ const e=DB.register.find(x=>x.EntryID===id)||{Date:today(),Direction:'Purchase',Shift:'Morning',MilkType:'Cow',Quantity:'',Rate:'',Notes:''};
+ $('modalTitle').textContent=id?'Edit Register Entry':'Add Daily Milk Entry';
+ const parties=DB.parties.filter(p=>String(p.Active)!=='false'&&p.PartyType===(e.Direction==='Sale'?'Customer':'Supplier'));
+ $('modalBody').innerHTML=`<form onsubmit="submitEntry(event,'${id||''}')"><div class="formgrid">
+ <div class="field"><label>Date</label><input name="Date" type="date" required value="${e.Date||today()}"></div>
+ <div class="field"><label>Entry type</label><select name="Direction" id="entryDirection" onchange="refreshPartyOptions()"><option ${e.Direction==='Purchase'?'selected':''}>Purchase</option><option ${e.Direction==='Sale'?'selected':''}>Sale</option></select></div>
+ <div class="field"><label>Shift</label><select name="Shift"><option ${e.Shift==='Morning'?'selected':''}>Morning</option><option ${e.Shift==='Evening'?'selected':''}>Evening</option></select></div>
+ <div class="field"><label>Supplier / Customer</label><select name="PartyID" id="entryParty" required onchange="setEntryRate()">${parties.map(p=>`<option value="${p.PartyID}" ${p.PartyID===e.PartyID?'selected':''}>${esc(p.Name)}</option>`).join('')}</select></div>
+ <div class="field"><label>Milk type</label><select name="MilkType" id="entryMilk" onchange="setEntryRate()"><option ${e.MilkType==='Cow'?'selected':''}>Cow</option><option ${e.MilkType==='Buffalo'?'selected':''}>Buffalo</option></select></div>
+ <div class="field"><label>Quantity (litres)</label><input name="Quantity" type="number" min=".01" step=".01" required value="${e.Quantity||''}"></div>
+ <div class="field"><label>Rate per litre (Rs)</label><input name="Rate" id="entryRate" type="number" min="0" step=".01" value="${e.Rate??''}" placeholder="Auto from party rate"></div>
+ <div class="field" style="grid-column:1/-1"><label>Notes</label><textarea name="Notes">${esc(e.Notes||'')}</textarea></div></div><button class="primary">Save Entry</button></form>`;
+ $('modal').classList.add('show');setEntryRate();
+}
+function refreshPartyOptions(){const dir=$('entryDirection').value,old=$('entryParty').value;const ps=DB.parties.filter(p=>String(p.Active)!=='false'&&p.PartyType===(dir==='Sale'?'Customer':'Supplier'));$('entryParty').innerHTML=ps.map(p=>`<option value="${p.PartyID}">${esc(p.Name)}</option>`).join('');setEntryRate()}
+function setEntryRate(){const p=DB.parties.find(x=>x.PartyID===$('entryParty').value);if(p){const r=$('entryMilk').value==='Cow'?p.CowRate:p.BuffaloRate;$('entryRate').placeholder='Default: '+r;$('entryRate').value=r||0}}
+function submitEntry(ev,id){ev.preventDefault();const o=Object.fromEntries(new FormData(ev.target));o.EntryID=id||'';call('saveEntry',o,()=>{closeModal();toast('Register entry saved');renderAll()})}
+function renderRegister(){if(!$('registerTable'))return;const d=$('regDate').value,dir=$('regDirection').value,shift=$('regShift').value;const list=DB.register.filter(x=>(!d||x.Date===d)&&(dir==='All'||x.Direction===dir)&&(shift==='All'||(x.Shift||'Morning')===shift)).slice().reverse();$('registerTable').innerHTML=table(['Date','Party','Type','Shift','Milk','Litres','Rate','Amount','Action'],list.map(x=>'<tr><td>'+esc(x.Date)+'</td><td>'+esc(x.PartyName)+'</td><td>'+esc(x.Direction)+'</td><td>'+esc(x.Shift||'Morning')+'</td><td>'+esc(x.MilkType)+'</td><td>'+x.Quantity+'</td><td>'+money(x.Rate)+'</td><td>'+money(x.Amount)+'</td><td><button class="danger" onclick="deleteEntry(\''+x.EntryID+'\')">Delete</button></td></tr>'))}
+function deleteEntry(id){if(confirm('Delete this register entry?'))performDelete('removeEntry',id)}
+function openPayment(){
+ const ps=DB.parties.filter(p=>String(p.Active)!=='false');
+ $('modalTitle').textContent='Add Payment / Receipt';
+ $('modalBody').innerHTML=`<form onsubmit="submitPayment(event)"><div class="formgrid">
+ <div class="field"><label>Date</label><input name="Date" type="date" value="${today()}" required></div>
+ <div class="field"><label>Party</label><select name="PartyID" required>${ps.map(p=>`<option value="${p.PartyID}">${esc(p.PartyType)} — ${esc(p.Name)}</option>`).join('')}</select></div>
+ <div class="field"><label>Amount (Rs)</label><input name="Amount" type="number" min=".01" step=".01" required></div>
+ <div class="field"><label>Payment method</label><select name="Method"><option>Cash</option><option>Bank Transfer</option><option>JazzCash</option><option>EasyPaisa</option><option>Other</option></select></div>
+ <div class="field" style="grid-column:1/-1"><label>Notes</label><textarea name="Notes"></textarea></div></div><button class="primary">Save Payment</button></form>`;
+ $('modal').classList.add('show');
+}
+function submitPayment(ev){ev.preventDefault();call('savePayment',Object.fromEntries(new FormData(ev.target)),()=>{closeModal();toast('Payment saved');renderAll()})}
+function renderPayments(){
+ $('paymentTable').innerHTML=table(['Date','Party','Transaction','Amount','Method','Action'],DB.payments.slice().reverse().map(p=>'<tr><td>'+esc(p.Date)+'</td><td>'+esc(p.PartyName)+'</td><td>'+esc(p.Direction)+'</td><td>'+money(p.Amount)+'</td><td>'+esc(p.Method)+'</td><td><button class="danger" onclick="deletePayment(\''+p.PaymentID+'\')">Delete</button></td></tr>'));
+ const rows=DB.parties.map(p=>{const ent=DB.register.filter(x=>x.PartyID===p.PartyID&&x.Direction===(p.PartyType==='Supplier'?'Purchase':'Sale')).reduce((s,x)=>s+Number(x.Amount),0);const paid=DB.payments.filter(x=>x.PartyID===p.PartyID).reduce((s,x)=>s+Number(x.Amount),0);const bal=Number(p.OpeningBalance||0)+ent-paid;return '<tr><td>'+esc(p.PartyType)+'</td><td>'+esc(p.Name)+'</td><td>'+money(bal)+'</td><td>'+(p.PartyType==='Supplier'?'Payable':'Receivable')+'</td></tr>'});
+ $('balancesTable').innerHTML=table(['Type','Party','Balance','Balance meaning'],rows);
+}
+function deletePayment(id){if(confirm('Delete this payment?'))performDelete('removePayment',id)}
+function renderStock(){
+ if(!$('stockCards'))return;
+ const st=DB.stock||{};
+ $('stockCards').innerHTML=['Cow','Buffalo'].map(k=>`<div class="card"><span>${k} Milk Available</span><strong>${Number(st[k]?.onHand||0).toFixed(2)} L</strong></div>`).join('');
+ $('stockSummary').innerHTML=table(['Milk Type','Total Purchased (L)','Total Sold (L)','Adjustments (L)','Available Stock (L)'],['Cow','Buffalo'].map(k=>{const x=st[k]||{};return `<tr><td>${k}</td><td>${Number(x.purchased||0).toFixed(2)}</td><td>${Number(x.sold||0).toFixed(2)}</td><td>${Number(x.adjustments||0).toFixed(2)}</td><td><b>${Number(x.onHand||0).toFixed(2)}</b></td></tr>`}));
+ $('adjustmentTable').innerHTML=table(['Date','Shift','Milk','Adjustment (L)','Reason','Notes','Action'],(DB.adjustments||[]).slice().reverse().map(a=>`<tr><td>${esc(a.Date)}</td><td>${esc(a.Shift)}</td><td>${esc(a.MilkType)}</td><td>${Number(a.Quantity).toFixed(2)}</td><td>${esc(a.Reason)}</td><td>${esc(a.Notes)}</td><td><button class="danger" onclick="deleteAdjustment('${a.AdjustmentID}')">Delete</button></td></tr>`));
+}
+function openAdjustment(){
+ $('modalTitle').textContent='Stock Adjustment / Wastage';
+ $('modalBody').innerHTML=`<form onsubmit="submitAdjustment(event)"><div class="formgrid">
+ <div class="field"><label>Date</label><input name="Date" type="date" value="${today()}" required></div>
+ <div class="field"><label>Shift</label><select name="Shift"><option>Morning</option><option>Evening</option></select></div>
+ <div class="field"><label>Milk Type</label><select name="MilkType"><option>Cow</option><option>Buffalo</option></select></div>
+ <div class="field"><label>Quantity adjustment (litres)</label><input name="Quantity" type="number" step=".01" required placeholder="e.g. -2 for wastage, +1 for extra stock"></div>
+ <div class="field"><label>Reason</label><select name="Reason"><option>Wastage / Spoilage</option><option>Spillage</option><option>Physical stock correction</option><option>Other</option></select></div>
+ <div class="field"><label>Notes</label><input name="Notes" placeholder="Optional details"></div></div><button class="primary">Save Adjustment</button></form>`;
+ $('modal').classList.add('show');
+}
+function submitAdjustment(ev){ev.preventDefault();call('saveStockAdjustment',Object.fromEntries(new FormData(ev.target)),()=>{closeModal();toast('Stock adjustment saved');renderAll()})}
+function deleteAdjustment(id){if(confirm('Delete this stock adjustment?'))performDelete('removeStockAdjustment',id)}
+async function loadReport(){showProcessing('Generating report…','Preparing report');try{let r;if(navigator.onLine){r=await apiRequest('getReport',{fromDate:$('fromDate').value,toDate:$('toDate').value});}else{const from=$('fromDate').value,to=$('toDate').value;const entries=(DB.register||[]).filter(x=>(!from||x.Date>=from)&&(!to||x.Date<=to));const sum=(d,k)=>entries.filter(x=>x.Direction===d).reduce((s,x)=>s+(Number(x[k])||0),0);r={purchaseLitres:sum('Purchase','Quantity'),saleLitres:sum('Sale','Quantity'),purchaseAmount:sum('Purchase','Amount'),saleAmount:sum('Sale','Amount'),entries};} $('reportResult').innerHTML=`<div class="cards"><div class="card"><span>Milk purchased</span><strong>${r.purchaseLitres.toFixed(2)} L</strong></div><div class="card"><span>Milk sold</span><strong>${r.saleLitres.toFixed(2)} L</strong></div><div class="card"><span>Purchase value</span><strong>${money(r.purchaseAmount)}</strong></div><div class="card"><span>Sales value</span><strong>${money(r.saleAmount)}</strong></div></div>`+table(['Date','Party','Direction','Shift','Milk','Litres','Amount'],r.entries.map(x=>'<tr><td>'+esc(x.Date)+'</td><td>'+esc(x.PartyName)+'</td><td>'+esc(x.Direction)+'</td><td>'+esc(x.Shift||'Morning')+'</td><td>'+esc(x.MilkType)+'</td><td>'+x.Quantity+'</td><td>'+money(x.Amount)+'</td></tr>'));}catch(e){toast(e.message)}finally{hideProcessing();}}
+function closeModal(){$('modal').classList.remove('show')}
+window.addEventListener('load',()=>{init();updateSyncStatus();if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js').catch(console.error);});
 </script>
 </body>
 </html>
