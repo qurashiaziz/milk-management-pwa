@@ -99,7 +99,7 @@
   </style>
 </head>
 <body>
-<header><div><h1>🥛 Milk Management System</h1><small>Supplier • Customer • Daily Register • Accounts</small></div><div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><span id="syncStatus" style="font-size:12px;background:#edf4ff;color:#2868c2;padding:7px 10px;border-radius:20px">● Starting…</span><button class="secondary" onclick="syncNow()" style="background:#edf4ff">↻ Sync Now</button><small id="today"></small></div></header>
+<header><div><h1>🥛 Milk Management System</h1><small>Supplier • Customer • Daily Register • Accounts</small></div><div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><span id="syncStatus" style="font-size:12px;background:#edf4ff;color:#2868c2;padding:7px 10px;border-radius:20px">● Starting…</span><button class="secondary" id="recoverDeleteBtn" onclick="recoverFailedDelete()" style="display:none;background:#fff7df;color:#765500;border-color:#f0dfb2">Restore rejected delete & continue sync</button><button class="secondary" onclick="syncNow()" style="background:#edf4ff">↻ Sync Now</button><small id="today"></small></div></header>
 <div class="layout">
 <nav aria-label="Main menu">
   <div class="nav-brand"><span class="brand-mark">🥛</span><div><strong>MILK MANAGER</strong><small>DAIRY CONTROL PANEL</small></div></div>
@@ -237,7 +237,16 @@ async function getQueue(){return (await localGet('queue'))||[];}
 async function setQueue(q){await localSet('queue',q);updateSyncStatus();}
 function updateSyncStatus(message){
   const el=$('syncStatus');if(!el)return;
-  getQueue().then(q=>{if(message){el.textContent=message;return;}if(!navigator.onLine)el.textContent='● Offline · '+q.length+' pending';else if(q.length)el.textContent='● '+q.length+' pending sync';else el.textContent='● Online · Synced';}).catch(()=>{el.textContent=navigator.onLine?'● Online':'● Offline';});
+  getQueue().then(q=>{
+    const first=q[0];
+    const canRecover=!!(first&&first.status==='error'&&first.fn==='removeEntry');
+    const recoverBtn=$('recoverDeleteBtn');if(recoverBtn)recoverBtn.style.display=canRecover?'inline-block':'none';
+    if(message){el.textContent=message;return;}
+    if(!navigator.onLine)el.textContent='● Offline · '+q.length+' pending';
+    else if(canRecover)el.textContent='● Sync blocked · rejected register deletion';
+    else if(q.length)el.textContent='● '+q.length+' pending sync';
+    else el.textContent='● Online · Synced';
+  }).catch(()=>{el.textContent=navigator.onLine?'● Online':'● Offline';});
 }
 async function persistDB(){await localSet('db',DB);}
 function calcLocalStock(){const out={};['Cow','Buffalo'].forEach(t=>{let p=0,s=0,a=0;(DB.register||[]).forEach(x=>{if(x.MilkType===t){if(x.Direction==='Purchase')p+=+x.Quantity||0;if(x.Direction==='Sale')s+=+x.Quantity||0;}});(DB.adjustments||[]).forEach(x=>{if(x.MilkType===t)a+=+x.Quantity||0;});out[t]={purchased:p,sold:s,adjustments:a,onHand:p-s+a};});DB.stock=out;}
@@ -284,6 +293,37 @@ async function syncNow(){if(syncBusy||!navigator.onLine)return;syncBusy=true;upd
   }catch(err){item.status='error';item.error=err.message;await setQueue(q);updateSyncStatus('● Sync issue · '+q.length+' pending');toast('Sync paused: '+err.message);return;}}
   const fresh=await apiRequest('getInitialData');DB=fresh;await persistDB();renderAll();updateSyncStatus('● Online · Synced');
 }catch(e){updateSyncStatus('● Sync failed');}finally{syncBusy=false;}}
+async function recoverFailedDelete(){
+  if(syncBusy){toast('Please wait for the current sync attempt to finish.');return;}
+  if(!navigator.onLine){toast('Connect to the internet before restoring and resuming sync.');return;}
+  const q=await getQueue();
+  const failed=q[0];
+  if(!failed||failed.status!=='error'||failed.fn!=='removeEntry'){
+    toast('No rejected register deletion was found at the front of the sync queue.');
+    updateSyncStatus();return;
+  }
+  if(!confirm('Cancel only the rejected register deletion? The original entry will be restored from Google Sheets. All other pending changes will be kept and synced.'))return;
+  const btn=$('recoverDeleteBtn');if(btn){btn.disabled=true;btn.textContent='Restoring…';}
+  try{
+    // Download authoritative server data before changing the local queue.
+    const fresh=await apiRequest('getInitialData');
+    // Remove only the failed delete; preserve every later queued operation.
+    q.shift();
+    DB=fresh;
+    // Reapply the remaining local operations so unsynced work remains visible.
+    q.forEach(item=>applyLocal(item.fn,item.arg||{}));
+    await persistDB();
+    await setQueue(q);
+    renderAll();
+    toast('Original register entry restored. Resuming the remaining sync queue…');
+    await syncNow();
+  }catch(err){
+    toast('Restore failed: '+err.message+'. Your pending queue has been kept.');
+  }finally{
+    if(btn){btn.disabled=false;btn.textContent='Restore rejected delete & continue sync';}
+    updateSyncStatus();
+  }
+}
 async function performDelete(fn,id){applyLocal(fn,{id});await persistDB();await enqueue(fn,{id});renderAll();toast(navigator.onLine?'Deleted locally · Syncing…':'Deleted offline · Will sync later');if(navigator.onLine)syncNow();}
 window.addEventListener('online',()=>{updateSyncStatus();syncNow();});window.addEventListener('offline',()=>updateSyncStatus());document.addEventListener('visibilitychange',()=>{if(!document.hidden&&navigator.onLine)syncNow();});setInterval(()=>{if(navigator.onLine&&!syncBusy){syncNow().catch(()=>{});}},45000);
 
