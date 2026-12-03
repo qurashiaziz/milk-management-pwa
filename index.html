@@ -510,7 +510,29 @@ function exportReportCSV(){if(!LAST_REPORT.headers.length){toast('Generate a rep
 function printReport(){if(!LAST_REPORT.headers.length){toast('Generate a report first');return;}const w=window.open('','_blank');if(!w){toast('Allow pop-ups to print the report');return;}w.document.write('<html><head><title>'+esc(LAST_REPORT.title)+'</title><style>body{font:13px Arial;padding:20px;color:#223}h2{margin-bottom:6px}table{border-collapse:collapse;width:100%}td,th{border:1px solid #ccc;padding:7px;text-align:left}th{background:#eee}</style></head><body><h2>'+esc(LAST_REPORT.title)+'</h2><p>Generated: '+new Date().toLocaleString()+'</p><table><thead><tr>'+LAST_REPORT.headers.map(h=>'<th>'+esc(h)+'</th>').join('')+'</tr></thead><tbody>'+LAST_REPORT.rows.map(r=>'<tr>'+r.map(v=>'<td>'+v+'</td>').join('')+'</tr>').join('')+'</tbody></table></body></html>');w.document.close();w.focus();w.print();}
 function paymentReceiptData(paymentId){const p=(DB.payments||[]).find(x=>String(x.PaymentID)===String(paymentId));if(!p)return null;const party=(DB.parties||[]).find(x=>String(x.PartyID)===String(p.PartyID));const before=partyBalance(p.PartyID,p.Date,p.PaymentID),after=before-(Number(p.Amount)||0);return {p,party,before,after};}
 function receiptText(paymentId){const d=paymentReceiptData(paymentId);if(!d)return '';const {p,party,before,after}=d;const title=p.Direction==='Payment'?'SUPPLIER PAYMENT RECEIPT':'CUSTOMER PAYMENT RECEIPT';return ['MILK MANAGEMENT SYSTEM',title,'Receipt No: '+p.PaymentID,'Date: '+p.Date,'Party: '+(p.PartyName||''),'Transaction: '+p.Direction,'Amount: '+money(p.Amount),'Payment method: '+(p.Method||'Cash'),'Previous balance: '+money(before),'Remaining '+(party?.PartyType==='Supplier'?'payable':'receivable')+': '+money(after),p.Notes?'Notes: '+p.Notes:'','Thank you.'].filter(Boolean).join('\n');}
-function sharePaymentReceipt(paymentId){const txt=receiptText(paymentId);if(!txt){toast('Receipt not found');return;}const d=paymentReceiptData(paymentId);const wa='https://wa.me/?text='+encodeURIComponent(txt);if(navigator.share){navigator.share({title:'Payment Receipt',text:txt}).catch(()=>{});}else{window.open(wa,'_blank');}if(d)toast('Receipt ready to share');}
+function makeReceiptImage(paymentId){
+ const d=paymentReceiptData(paymentId);if(!d)return Promise.reject(new Error('Receipt not found'));
+ const {p,party,before,after}=d;const canvas=document.createElement('canvas');const W=900,pad=58,lineH=46;
+ const title=p.Direction==='Payment'?'SUPPLIER PAYMENT RECEIPT':'CUSTOMER PAYMENT RECEIPT';
+ const rows=[['Receipt No.',p.PaymentID||'—'],['Date',p.Date||'—'],['Party',p.PartyName||party?.Name||'—'],['Transaction',p.Direction||'—'],['Payment method',p.Method||'Cash'],['Previous balance',money(before)],['Remaining '+(party?.PartyType==='Supplier'?'payable':'receivable'),money(after)]];
+ if(p.Notes)rows.push(['Notes',p.Notes]);
+ const wrap=(ctx,text,max)=>{const words=String(text??'').split(/\s+/);const lines=[];let line='';for(const word of words){const test=line?line+' '+word:word;if(ctx.measureText(test).width>max&&line){lines.push(line);line=word;}else line=test;}if(line)lines.push(line);return lines;};
+ const temp=canvas.getContext('2d');temp.font='30px Arial';let total=360;for(const [k,v] of rows){temp.font='27px Arial';total+=Math.max(1,wrap(temp,k+': '+v,W-pad*2).length)*lineH+14;}total+=100;canvas.width=W;canvas.height=total;const c=canvas.getContext('2d');
+ c.fillStyle='#f3f6fb';c.fillRect(0,0,W,total);c.fillStyle='#ffffff';c.fillRect(28,28,W-56,total-56);
+ c.fillStyle='#25344f';c.fillRect(28,28,W-56,205);c.fillStyle='#ffffff';c.textAlign='center';c.font='bold 36px Arial';c.fillText('MILK MANAGEMENT SYSTEM',W/2,100);c.font='bold 29px Arial';c.fillText(title,W/2,160);c.font='22px Arial';c.fillText('Payment confirmation',W/2,205);
+ let y=295;c.textAlign='left';for(const [k,v] of rows){const lines=wrap(c,k+': '+v,W-pad*2);c.fillStyle='#65748c';c.font='bold 23px Arial';c.fillText(k.toUpperCase(),pad,y);y+=31;c.fillStyle='#26354d';c.font='28px Arial';for(const line of wrap(c,String(v??'—'),W-pad*2)){c.fillText(line,pad,y);y+=lineH;}y+=16;c.strokeStyle='#e4e9f2';c.beginPath();c.moveTo(pad,y-5);c.lineTo(W-pad,y-5);c.stroke();}
+ c.fillStyle='#3977d5';c.font='bold 38px Arial';c.textAlign='center';c.fillText('AMOUNT: '+money(p.Amount),W/2,y+38);c.fillStyle='#7b879b';c.font='22px Arial';c.fillText('Thank you',W/2,y+90);
+ return new Promise((resolve,reject)=>canvas.toBlob(b=>b?resolve({blob:b,canvas}):reject(new Error('Could not create receipt image')),'image/png'));
+}
+async function sharePaymentReceipt(paymentId){
+ try{const txt=receiptText(paymentId);if(!txt){toast('Receipt not found');return;}const {blob,canvas}=await makeReceiptImage(paymentId);const file=new File([blob],'Milk-Receipt-'+String(paymentId).replace(/[^a-z0-9_-]/gi,'_')+'.png',{type:'image/png'});
+  if(navigator.canShare&&navigator.canShare({files:[file]})&&navigator.share){await navigator.share({files:[file],title:'Milk Payment Receipt',text:'Payment receipt'});toast('Receipt image shared');return;}
+  const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=file.name;a.click();setTimeout(()=>URL.revokeObjectURL(url),30000);
+  if(navigator.share){try{await navigator.share({title:'Milk Payment Receipt',text:'I have attached the payment receipt image. Please find it in your downloads/gallery.'});}catch(e){}}
+  else{const w=window.open(url,'_blank');if(!w)toast('Receipt image downloaded. Attach the PNG from Downloads when sharing.');}
+  toast('Receipt image downloaded. Attach the PNG when sharing.');
+ }catch(e){if(e?.name!=='AbortError')toast('Could not share receipt image: '+(e.message||'Please try again'));}
+}
 function closeModal(){$('modal').classList.remove('show')}
 window.addEventListener('load',()=>{init();updateSyncStatus();if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js').catch(console.error);});
 </script>
