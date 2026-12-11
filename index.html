@@ -107,6 +107,7 @@
   <button data-page="parties"><span class="nav-icon">♙</span><span>Suppliers & Customers</span></button>
   <button data-page="register"><span class="nav-icon">▤</span><span>Daily Register</span></button>
   <button data-page="payments"><span class="nav-icon">৳</span><span>Payments</span></button>
+  <button data-page="expenses"><span class="nav-icon">▧</span><span>Expenses</span></button>
   <button data-page="stock"><span class="nav-icon">▣</span><span>Milk Stock</span></button>
   <button data-page="reports"><span class="nav-icon">▥</span><span>Reports</span></button>
 </nav>
@@ -142,6 +143,13 @@
   <div class="panel" style="margin-top:16px"><h3>Party Balances</h3><div id="balancesTable"></div></div>
 </section>
 
+<section id="expenses" class="page">
+  <div class="toolbar"><h2>Operating Expenses</h2><button class="primary" onclick="openExpense()">+ Add Expense</button></div>
+  <div class="notice">Record daily operating costs such as rent, electricity, transport, labour, packaging and maintenance. All amounts are in PKR.</div>
+  <div class="cards"><div class="card"><span>Expenses in selected period</span><strong id="expenseTotalCard">Rs. 0</strong></div></div>
+  <div id="expenseTable"></div>
+</section>
+
 <section id="stock" class="page">
   <div class="toolbar"><h2>Milk Stock Management</h2><button class="primary" onclick="openAdjustment()">+ Stock Adjustment / Wastage</button></div>
   <div class="cards" id="stockCards"></div>
@@ -161,6 +169,7 @@
         <option value="balances">Outstanding Balances</option><option value="stock">Stock Report</option>
         <option value="shift">Morning & Evening Report</option><option value="milk">Cow & Buffalo Analysis</option>
         <option value="wastage">Wastage & Adjustments Report</option>
+        <option value="expenses">Expense Report</option><option value="profit">Profit & Loss Summary</option>
       </select></div>
       <div class="field"><label>Party (optional)</label><select id="reportParty"><option value="All">All parties</option></select></div>
       <div class="field"><label>From date</label><input id="fromDate" type="date"></div>
@@ -186,7 +195,7 @@
 </div>
 
 <script>
-let DB={parties:[],register:[],payments:[]};
+let DB={parties:[],register:[],payments:[],adjustments:[],expenses:[],stock:{}};
 const $=id=>document.getElementById(id);
 const today=()=>new Date().toISOString().slice(0,10);
 const money=n=>'Rs. '+Number(n||0).toLocaleString('en-PK',{maximumFractionDigits:2});
@@ -256,6 +265,8 @@ function applyLocal(fn,arg){
   else if(fn==='saveEntry'){o.EntryID=o.EntryID||uuid();o.PartyName=party?.Name||o.PartyName||'';o.Shift=o.Shift||'Morning';o.Rate=Number(o.Rate)||0;o.Quantity=Number(o.Quantity)||0;o.Amount=Math.round(o.Rate*o.Quantity*100)/100;const i=DB.register.findIndex(x=>x.EntryID===o.EntryID);i<0?DB.register.push(o):DB.register.splice(i,1,o);}
   else if(fn==='savePayment'){o.PaymentID=o.PaymentID||uuid();o.PartyName=party?.Name||'';o.Direction=party?.PartyType==='Supplier'?'Payment':'Receipt';o.Amount=Number(o.Amount)||0;DB.payments.push(o);}
   else if(fn==='saveStockAdjustment'){o.AdjustmentID=o.AdjustmentID||uuid();o.Quantity=Number(o.Quantity)||0;DB.adjustments=DB.adjustments||[];DB.adjustments.push(o);}
+  else if(fn==='saveExpense'){o.ExpenseID=o.ExpenseID||uuid();o.Amount=Number(o.Amount)||0;DB.expenses=DB.expenses||[];const i=DB.expenses.findIndex(x=>x.ExpenseID===o.ExpenseID);i<0?DB.expenses.push(o):DB.expenses.splice(i,1,o);}
+  else if(fn==='removeExpense')DB.expenses=(DB.expenses||[]).filter(x=>x.ExpenseID!==o.id);
   else if(fn==='removeParty')DB.parties=DB.parties.filter(x=>x.PartyID!==o.id);
   else if(fn==='removeEntry')DB.register=DB.register.filter(x=>x.EntryID!==o.id);
   else if(fn==='removePayment')DB.payments=DB.payments.filter(x=>x.PaymentID!==o.id);
@@ -269,16 +280,17 @@ async function mutate(fn,arg,done){
   if(fn==='saveEntry')payload.EntryID=payload.EntryID||uuid();
   if(fn==='savePayment')payload.PaymentID=payload.PaymentID||uuid();
   if(fn==='saveStockAdjustment')payload.AdjustmentID=payload.AdjustmentID||uuid();
+  if(fn==='saveExpense')payload.ExpenseID=payload.ExpenseID||uuid();
   applyLocal(fn,payload);await persistDB();await enqueue(fn,payload);renderAll();
   if(typeof done==='function')done(DB);
   toast(navigator.onLine?'Saved on this device · Syncing…':'Saved offline · Will sync when online');
   if(navigator.onLine)syncNow();
 }
 function call(fn,arg,done){
-  const labels={getInitialData:['Loading your data…','Fetching records'],saveParty:['Saving party…','Saving locally and syncing'],saveEntry:['Saving milk entry…','Saving locally and syncing'],savePayment:['Saving payment…','Saving locally and syncing'],saveStockAdjustment:['Saving stock adjustment…','Saving locally and syncing']};
+  const labels={getInitialData:['Loading your data…','Fetching records'],saveParty:['Saving party…','Saving locally and syncing'],saveEntry:['Saving milk entry…','Saving locally and syncing'],savePayment:['Saving payment…','Saving locally and syncing'],saveStockAdjustment:['Saving stock adjustment…','Saving locally and syncing'],saveExpense:['Saving expense…','Saving locally and syncing']};
   if(fn!=='getInitialData'){showProcessing(...(labels[fn]||['Saving…','Storing locally']));mutate(fn,arg,()=>{hideProcessing();if(done)done(DB)}).catch(e=>{hideProcessing();toast(e.message)});return;}
   showProcessing(...labels.getInitialData);
-  (async()=>{try{const cached=await localGet('db');if(cached){DB=cached;renderAll();}else{DB={parties:[],register:[],payments:[],adjustments:[],stock:{}};}
+  (async()=>{try{const cached=await localGet('db');if(cached){DB=cached;renderAll();}else{DB={parties:[],register:[],payments:[],adjustments:[],expenses:[],stock:{}};}
     if(navigator.onLine){try{await syncNow();}catch(e){if(!cached)throw e;updateSyncStatus('● Offline cache · '+e.message);}}
     else if(!cached)toast('No offline data yet. Connect once to download your records.');
     if(done)done(DB);
@@ -291,7 +303,11 @@ async function syncNow(){if(syncBusy||!navigator.onLine)return;syncBusy=true;upd
     else result=await apiRequest(item.fn,arg);
     q.shift();await setQueue(q);
   }catch(err){item.status='error';item.error=err.message;await setQueue(q);updateSyncStatus('● Sync issue · '+q.length+' pending');toast('Sync paused: '+err.message);return;}}
-  const fresh=await apiRequest('getInitialData');DB=fresh;await persistDB();renderAll();updateSyncStatus('● Online · Synced');
+  const fresh=await apiRequest('getInitialData');
+  const stillPending=await getQueue();
+  DB=Object.assign({parties:[],register:[],payments:[],adjustments:[],expenses:[],stock:{}},fresh||{});
+  stillPending.forEach(p=>applyLocal(p.fn,p.arg||{}));
+  await persistDB();renderAll();updateSyncStatus(stillPending.length?'● '+stillPending.length+' pending sync':'● Online · Synced');
 }catch(e){updateSyncStatus('● Sync failed');}finally{syncBusy=false;}}
 async function recoverFailedDelete(){
   if(syncBusy){toast('Please wait for the current sync attempt to finish.');return;}
@@ -327,7 +343,7 @@ async function recoverFailedDelete(){
   }
 }
 function validateDeleteAgainstData(fn,id,data){
-  const parties=data.parties||[], register=data.register||[], payments=data.payments||[], adjustments=data.adjustments||[];
+  const parties=data.parties||[], register=data.register||[], payments=data.payments||[], adjustments=data.adjustments||[], expenses=data.expenses||[];
   if(fn==='removeParty'){
     const party=parties.find(x=>String(x.PartyID)===String(id));
     if(!party)throw new Error('Party not found in the latest server data. Refresh your records.');
@@ -368,7 +384,7 @@ window.addEventListener('online',()=>{updateSyncStatus();syncNow();});window.add
 function toast(s){$('toast').textContent=s;$('toast').style.display='block';setTimeout(()=>$('toast').style.display='none',3000)}
 function init(){ $('today').textContent=new Date().toLocaleDateString();$('regDate').value=today();$('fromDate').value=today().slice(0,8)+'01';$('toDate').value=today();document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>showPage(b.dataset.page,b));call('getInitialData',null,renderAll)}
 function showPage(id,btn){document.querySelectorAll('.page').forEach(x=>x.classList.remove('active'));$(id).classList.add('active');document.querySelectorAll('nav button').forEach(x=>x.classList.remove('active'));(btn||document.querySelector('[data-page="'+id+'"]')).classList.add('active');renderAll()}
-function renderAll(){renderDashboard();renderParties();renderRegister();renderPayments();renderStock();if(typeof fillReportPartyOptions==='function')fillReportPartyOptions()}
+function renderAll(){renderDashboard();renderParties();renderRegister();renderPayments();renderStock();renderExpenses();if(typeof fillReportPartyOptions==='function')fillReportPartyOptions()}
 function table(headers,rows){return '<div class="tablewrap"><table><thead><tr>'+headers.map(x=>'<th>'+x+'</th>').join('')+'</tr></thead><tbody>'+(rows.length?rows.join(''):'<tr><td colspan="'+headers.length+'" class="muted">No records found</td></tr>')+'</tbody></table></div>'}
 function renderDashboard(){
  const active=DB.parties.filter(p=>String(p.Active)!=='false');$('supCount').textContent=active.filter(p=>p.PartyType==='Supplier').length;$('cusCount').textContent=active.filter(p=>p.PartyType==='Customer').length;
@@ -457,6 +473,22 @@ function openAdjustment(){
 function submitAdjustment(ev){ev.preventDefault();call('saveStockAdjustment',Object.fromEntries(new FormData(ev.target)),()=>{closeModal();toast('Stock adjustment saved');renderAll()})}
 function deleteAdjustment(id){if(confirm('Delete this stock adjustment?'))performDelete('removeStockAdjustment',id)}
 let LAST_REPORT={title:'',headers:[],rows:[],summary:[]};
+function openExpense(id){
+ const x=(DB.expenses||[]).find(e=>e.ExpenseID===id)||{Date:today(),Category:'Utilities',Amount:'',PaymentMethod:'Cash',Notes:''};
+ $('modalTitle').textContent=id?'Edit Expense':'Add Expense';
+ $('modalBody').innerHTML=`<form onsubmit="submitExpense(event,'${id||''}')"><div class="formgrid">
+ <div class="field"><label>Date</label><input name="Date" type="date" required value="${x.Date||today()}"></div>
+ <div class="field"><label>Category</label><input name="Category" list="expenseCategories" required value="${esc(x.Category)}" placeholder="e.g. Electricity"></div>
+ <datalist id="expenseCategories"><option>Rent</option><option>Electricity</option><option>Gas</option><option>Transport</option><option>Labour</option><option>Packaging</option><option>Maintenance</option><option>Other</option></datalist>
+ <div class="field"><label>Amount (Rs)</label><input name="Amount" type="number" min=".01" step=".01" required value="${x.Amount||''}"></div>
+ <div class="field"><label>Payment method</label><select name="PaymentMethod"><option ${x.PaymentMethod==='Cash'?'selected':''}>Cash</option><option ${x.PaymentMethod==='Bank Transfer'?'selected':''}>Bank Transfer</option><option ${x.PaymentMethod==='JazzCash'?'selected':''}>JazzCash</option><option ${x.PaymentMethod==='EasyPaisa'?'selected':''}>EasyPaisa</option><option ${x.PaymentMethod==='Other'?'selected':''}>Other</option></select></div>
+ <div class="field" style="grid-column:1/-1"><label>Notes</label><textarea name="Notes">${esc(x.Notes||'')}</textarea></div></div><button class="primary">Save Expense</button></form>`;
+ $('modal').classList.add('show');
+}
+function submitExpense(ev,id){ev.preventDefault();const o=Object.fromEntries(new FormData(ev.target));o.ExpenseID=id||'';call('saveExpense',o,()=>{closeModal();toast('Expense saved');renderAll()})}
+function renderExpenses(){if(!$('expenseTable'))return;const list=(DB.expenses||[]).slice().sort((a,b)=>String(b.Date).localeCompare(String(a.Date)));const f=$('fromDate')?.value||'',t=$('toDate')?.value||'';const period=list.filter(x=>(!f||x.Date>=f)&&(!t||x.Date<=t));$('expenseTotalCard').textContent=money(period.reduce((s,x)=>s+Number(x.Amount||0),0));$('expenseTable').innerHTML=table(['Date','Category','Amount','Method','Notes','Actions'],list.map(x=>`<tr><td>${esc(x.Date)}</td><td>${esc(x.Category)}</td><td>${money(x.Amount)}</td><td>${esc(x.PaymentMethod||'Cash')}</td><td>${esc(x.Notes||'')}</td><td><div class="actions"><button class="secondary" onclick="openExpense('${x.ExpenseID}')">Edit</button><button class="danger" onclick="deleteExpense('${x.ExpenseID}')">Delete</button></div></td></tr>`));}
+function deleteExpense(id){if(!navigator.onLine){toast('Deletion is disabled offline. Connect and sync first.');return;}if(confirm('Delete this expense?'))performDelete('removeExpense',id)}
+
 function fillReportPartyOptions(){const el=$('reportParty');if(!el)return;const old=el.value;el.innerHTML='<option value="All">All parties</option>'+(DB.parties||[]).map(p=>'<option value="'+esc(p.PartyID)+'">'+esc(p.PartyType+' — '+p.Name)+'</option>').join('');if([...el.options].some(o=>o.value===old))el.value=old;}
 function inReportDates(x){const f=$('fromDate').value,t=$('toDate').value,d=String(x.Date||'');return (!f||d>=f)&&(!t||d<=t);}
 function partyBalance(partyId,untilDate,excludePaymentId){const p=(DB.parties||[]).find(x=>String(x.PartyID)===String(partyId));if(!p)return 0;const isSupplier=p.PartyType==='Supplier';let bal=Number(p.OpeningBalance)||0;(DB.register||[]).forEach(e=>{if(String(e.PartyID)!==String(partyId)|| (untilDate&&String(e.Date)>untilDate))return;if((isSupplier&&e.Direction==='Purchase')||(!isSupplier&&e.Direction==='Sale'))bal+=Number(e.Amount)||0;});(DB.payments||[]).forEach(x=>{if(String(x.PartyID)!==String(partyId)||String(x.PaymentID)===String(excludePaymentId)||(untilDate&&String(x.Date)>untilDate))return;bal-=Number(x.Amount)||0;});return bal;}
@@ -504,6 +536,18 @@ function loadReport(){
    const rows=adj.map(x=>[esc(x.Date),esc(x.Shift||'Morning'),esc(x.MilkType),Number(x.Quantity||0).toFixed(2),esc(x.Reason||''),esc(x.Notes||'')]);
    setReport('Wastage & Stock Adjustments',['Date','Shift','Milk','Adjustment (L)','Reason','Notes'],rows,[['Net adjustment',litre(sum(adj,'Quantity'))],['Adjustments',String(adj.length)]]);return;
  }
+ if(type==='expenses'){
+   const rows=(DB.expenses||[]).filter(inReportDates).sort((a,b)=>String(a.Date).localeCompare(String(b.Date))).map(x=>[esc(x.Date),esc(x.Category),money(x.Amount),esc(x.PaymentMethod||'Cash'),esc(x.Notes||'')]);
+   const total=(DB.expenses||[]).filter(inReportDates).reduce((s,x)=>s+Number(x.Amount||0),0);
+   setReport('Expense Report',['Date','Category','Amount','Payment Method','Notes'],rows,[['Total expenses',money(total)]]);return;
+ }
+ if(type==='profit'){
+   const selected=(DB.register||[]).filter(x=>inReportDates(x)&&(milk==='All'||x.MilkType===milk));const sales=selected.filter(x=>x.Direction==='Sale').reduce((s,x)=>s+Number(x.Amount||0),0);const purchases=selected.filter(x=>x.Direction==='Purchase').reduce((s,x)=>s+Number(x.Amount||0),0);
+   const expenseRows=(DB.expenses||[]).filter(inReportDates);const expenses=expenseRows.reduce((s,x)=>s+Number(x.Amount||0),0);const gross=sales-purchases;const net=gross-expenses;
+   const rows=[['Milk sales',money(sales)],['Milk purchases',money(purchases)],['Gross milk margin (sales − purchases)',money(gross)],['Operating expenses',money(expenses)],['Estimated net after expenses',money(net)]];
+   setReport('Profit & Loss Summary',['Description','Amount'],rows,[['Milk sales',money(sales)],['Expenses',money(expenses)],['Estimated net',money(net)]]);return;
+ }
+
 }
 function csvEscape(v){const s=String(v??'');return '"'+s.replace(/"/g,'""')+'"';}
 function exportReportCSV(){if(!LAST_REPORT.headers.length){toast('Generate a report first');return;}const lines=[LAST_REPORT.headers,...LAST_REPORT.rows.map(r=>r.map(v=>String(v).replace(/<[^>]*>/g,'')))];const csv='\ufeff'+lines.map(row=>row.map(csvEscape).join(',')).join('\r\n');const blob=new Blob([csv],{type:'text/csv;charset=utf-8;'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=LAST_REPORT.title.toLowerCase().replace(/[^a-z0-9]+/g,'_')+'.csv';a.click();URL.revokeObjectURL(url);}
